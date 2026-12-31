@@ -319,6 +319,8 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         void AgregarAyuda(string texto) => columna.AgregarSuelto(CrearAyuda(texto));
         void AgregarFila(string etiqueta, Control control) =>
             columna.AgregarFila(CrearEtiquetaSimple(etiqueta), control, 300, 12, 6);
+        void AgregarFilaAncha(string etiqueta, Control control) =>
+            columna.AgregarFilaAncha(CrearEtiquetaSimple(etiqueta), control, 12, 6);
         void AgregarFilaEn(ColumnaAjustes destino, string etiqueta, Control control) =>
             destino.AgregarFila(CrearEtiquetaSimple(etiqueta), control, 300, 12, 6);
         void AgregarBloqueEn(ColumnaAjustes destino, string etiqueta, Control control) =>
@@ -339,6 +341,7 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         actualizarSalidaAudio.AutoSize = false;
         actualizarSalidaAudio.Height = Escalar(32);
         actualizarSalidaAudio.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        actualizarSalidaAudio.Margin = new Padding(0, 2, 8, Escalar(6));
         actualizarSalidaAudio.Click += (_, _) => CargarSalidasAudio();
 
         ConfigurarCombo(microfonoPtt, "microfonoPttVoz");
@@ -436,7 +439,7 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
 
         AgregarTitulo("Reproducción", primero: true);
 
-        AgregarFila("Salida de audio", salidaAudio);
+        AgregarFilaAncha("Salida de audio", salidaAudio);
         CargarSalidasAudio();
         AgregarAyuda("Las pruebas y el chat usan esta salida de audio.");
         columna.AgregarSuelto(actualizarSalidaAudio);
@@ -448,7 +451,7 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         AgregarAyuda("0 = nunca. Si hay mucha cola, los mensajes viejos se saltean en vez de hablar tarde.");
 
         AgregarTitulo("Micrófono (push-to-talk)");
-        AgregarFila("Micrófono", microfonoPtt);
+        AgregarFilaAncha("Micrófono", microfonoPtt);
         CargarMicrofonos();
         AgregarAyuda("Micrófono para el push-to-talk. El cambio se aplica al tocar Guardar.");
         columna.AgregarSuelto(actualizarMicrofono);
