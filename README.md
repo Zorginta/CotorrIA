@@ -6,8 +6,8 @@ Usa motores de voz para decir en voz alta las respuestas de la IA (del chat y de
 
 ## Qué necesitás
 
-- Windows.
-- .NET 11 SDK (`net11.0-windows`) para compilar o ejecutar desde el código. El ejecutable se llama `CotorrIA.exe`.
+- Para usar la versión publicada: Windows 10/11 x64. El ZIP self-contained incluye .NET 11 y no requiere instalar .NET.
+- Para compilar o ejecutar desde el código: .NET 11 SDK (`net11.0-windows`). El ejecutable se llama `CotorrIA.exe`.
   - `dotnet build src\TwitchTtsGui\TwitchTtsGui.csproj -c Release`
 - Una cuenta de Twitch (se vincula desde la propia app).
 - Una clave API gratuita de Google AI Studio para la IA principal (la app tiene el enlace en la pestaña **IA**).
@@ -15,6 +15,22 @@ Usa motores de voz para decir en voz alta las respuestas de la IA (del chat y de
 - Un motor de voz a elección: Amazon Polly, las voces instaladas de Windows (local), Fish Audio, ElevenLabs o TTS.Monster. Algunos son pagos y requieren su propia clave.
 
 No hacen falta modelos de IA locales: la IA, la voz a texto y los motores de voz en la nube funcionan por API.
+
+## Descargar y ejecutar (versión publicada)
+
+1. Descargar `CotorrIA-1.0.0-win-x64.zip` desde la página de releases del repositorio oficial: https://github.com/Zorginta/CotorrIA/releases/latest
+2. Extraer el ZIP completo en una carpeta permanente (por ejemplo, `C:\CotorrIA`). No ejecutar `CotorrIA.exe` desde dentro del ZIP ni desde una carpeta temporal; si se activa **Iniciar con Windows**, la ruta debe ser estable.
+3. Ejecutar `CotorrIA.exe`. No requiere instalar .NET ni un instalador. La primera vez crea `%AppData%\CotorrIA`; si existe `%AppData%\Bardeador`, copia los datos faltantes sin borrar ni modificar la carpeta vieja.
+4. Configurar Twitch, IA y voz en las pestañas correspondientes. Solo puede haber una instancia abierta.
+
+> **Aviso de Windows SmartScreen**: el ejecutable de CotorrIA no está firmado digitalmente. Al abrirlo, Windows puede mostrar "Windows protegió tu PC" o una advertencia similar. Si el archivo se descargó desde la página oficial de releases de este repositorio, se puede continuar con **Más información** > **Ejecutar de todas formas**. Si el archivo proviene de otro sitio, no ejecutarlo. La advertencia también puede aparecer después de extraer el ZIP, porque Windows conserva la marca de archivo descargado.
+
+Para actualizar:
+
+1. Cerrar CotorrIA.
+2. Descargar la nueva Release y reemplazar el contenido de la carpeta de la aplicación. Los datos de `%AppData%\CotorrIA` se conservan.
+3. Si se mueve la carpeta de la app y estaba activado **Iniciar con Windows**, desactivarlo y volver a activarlo desde la nueva ubicación.
+4. El aviso **Nueva versión disponible** aparece en **Inicio** cuando la Release publicada tiene una versión mayor; el enlace abre la página de la Release.
 
 ## Cómo ejecutarla
 
@@ -117,8 +133,13 @@ No se anotan claves, tokens, mensajes del chat, preguntas ni respuestas de la IA
 - Basado en la aplicación TTS original.
 - Usa las APIs de Google AI Studio, Groq, Twitch y los motores de voz que elijas.
 
+## Donaciones
+
+- Cafecito: https://cafecito.app/zorginta
+- Ko-fi: https://ko-fi.com/zorgintax
+
 ## Licencia
 
 Copyright (C) 2026 Zorginta.
 
-Este proyecto se distribuye bajo la licencia GNU General Public License v3.0 (GPL-3.0), sin garantía. El texto completo está en [LICENSE](LICENSE).
+Este proyecto se distribuye bajo la licencia GNU General Public License v3.0 (GPL-3.0), sin garantía. El texto completo está en [LICENSE](LICENSE). El paquete publicado incluye además [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) y la carpeta `THIRD-PARTY-LICENSES` con las licencias y avisos de los componentes de terceros.

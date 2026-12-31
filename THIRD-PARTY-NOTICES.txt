@@ -1,0 +1,119 @@
+CotorrIA — Avisos de licencias de terceros
+==========================================
+
+CotorrIA se distribuye bajo la licencia GNU General Public License v3.0.
+El texto completo está en el archivo LICENSE de la raíz del proyecto.
+
+Este archivo enumera los componentes de terceros distribuidos con CotorrIA y
+los textos de licencia o avisos correspondientes incluidos en la carpeta
+THIRD-PARTY-LICENSES. Los textos completos se conservan sin resumir ni
+modificar. Las marcas y servicios de terceros pertenecen a sus respectivos
+titulares.
+
+Inventario verificado con:
+  dotnet list .\src\TwitchTtsGui\TwitchTtsGui.csproj package --include-transitive
+  dotnet list .\src\TwitchTtsApp\TwitchTtsApp.csproj package --include-transitive
+
+Paquetes NuGet distribuidos
+---------------------------
+AWSSDK.Core 3.7.300.18
+  Licencia: Apache-2.0
+  Titular: Amazon Web Services
+  Proyecto: https://github.com/aws/aws-sdk-net/
+  Textos: THIRD-PARTY-LICENSES\Apache-2.0-AWS-SDK.txt
+          THIRD-PARTY-LICENSES\AWS-SDK-Notice.txt
+
+AWSSDK.Polly 3.7.301.14
+  Licencia: Apache-2.0
+  Titular: Amazon Web Services
+  Proyecto: https://github.com/aws/aws-sdk-net/
+  Textos: THIRD-PARTY-LICENSES\Apache-2.0-AWS-SDK.txt
+          THIRD-PARTY-LICENSES\AWS-SDK-Notice.txt
+
+NAudio 2.2.1
+NAudio.Asio 2.2.1
+NAudio.Core 2.2.1
+NAudio.Midi 2.2.1
+NAudio.Wasapi 2.2.1
+NAudio.WinForms 2.2.1
+NAudio.WinMM 2.2.1
+  Licencia: MIT
+  Titular: Mark Heath & Contributors (Copyright 2020 Mark Heath en license.txt)
+  Proyecto: https://github.com/naudio/NAudio
+  Texto: THIRD-PARTY-LICENSES\NAudio-license.txt
+
+System.Security.Cryptography.ProtectedData 9.0.0
+  Licencia: MIT
+  Titular: Microsoft Corporation / .NET Foundation and Contributors
+  Proyecto: https://dot.net/
+  Textos: THIRD-PARTY-LICENSES\Microsoft-ProtectedData-LICENSE.TXT
+          THIRD-PARTY-LICENSES\Microsoft-ProtectedData-THIRD-PARTY-NOTICES.TXT
+
+System.Speech 11.0.0
+  Licencia: MIT (declarada en el nuspec del paquete)
+  Titular: Microsoft Corporation / .NET Foundation and Contributors
+  Proyecto: https://dot.net/
+  Textos: THIRD-PARTY-LICENSES\Microsoft-NETCore-LICENSE.TXT
+          THIRD-PARTY-LICENSES\Microsoft-SystemSpeech-THIRD-PARTY-NOTICES.TXT
+
+TwitchLib.Client 3.3.1
+TwitchLib.Client.Enums 3.3.1
+TwitchLib.Client.Models 3.3.1
+TwitchLib.Communication 1.0.4
+  Licencia: MIT (declarada en el nuspec y en licenseUrl de cada paquete)
+  Titulares: swiftyspiffy, Prom3theu5, Syzuna, LuckyNoS7evin
+  Copyright indicado en los nuspec: 2022 (Client y Communication),
+    2021 (Client.Enums y Client.Models)
+  Proyectos: https://github.com/TwitchLib/TwitchLib.Client
+             https://github.com/TwitchLib/TwitchLib.Communication
+  Texto: THIRD-PARTY-LICENSES\TwitchLib-LICENSE.txt
+  Nota de origen: los paquetes y repositorios de TwitchLib no incluyen un
+  archivo LICENSE. El texto es la plantilla MIT oficial de SPDX
+  (https://raw.githubusercontent.com/spdx/license-list-data/main/text/MIT.txt)
+  con la línea de copyright completada con los autores y años indicados en
+  los nuspec oficiales de los paquetes.
+
+Componentes del runtime .NET incluidos en la publicación self-contained
+-----------------------------------------------------------------------
+Microsoft.NETCore.App.Runtime.win-x64 11.0.0
+  Licencia: MIT
+  Titular: .NET Foundation and Contributors
+  Textos: THIRD-PARTY-LICENSES\Microsoft-NETCore-LICENSE.TXT
+          THIRD-PARTY-LICENSES\Microsoft-NETCore-THIRD-PARTY-NOTICES.TXT
+
+Microsoft.WindowsDesktop.App.Runtime.win-x64 11.0.0
+  Licencia: MIT
+  Titular: .NET Foundation and Contributors
+  Texto: THIRD-PARTY-LICENSES\Microsoft-WindowsDesktop-LICENSE
+  Nota: el paquete oficial no incluye un archivo THIRD-PARTY-NOTICES propio;
+  se incluyen también los avisos del runtime de .NET indicados arriba.
+
+Microsoft.AspNetCore.App.Runtime.win-x64 11.0.0
+  Licencia: MIT
+  Titular: .NET Foundation and Contributors
+  Textos: THIRD-PARTY-LICENSES\Microsoft-AspNetCore-LICENSE.txt
+          THIRD-PARTY-LICENSES\Microsoft-AspNetCore-THIRD-PARTY-NOTICES.TXT
+
+Origen de los textos de Microsoft
+---------------------------------
+Los textos de Microsoft se copiaron sin modificaciones de los paquetes
+oficiales restaurados por NuGet:
+- microsoft.netcore.app.runtime.win-x64\11.0.0\LICENSE.TXT
+- microsoft.netcore.app.runtime.win-x64\11.0.0\THIRD-PARTY-NOTICES.TXT
+- microsoft.windowsdesktop.app.runtime.win-x64\11.0.0\LICENSE
+- microsoft.aspnetcore.app.runtime.win-x64\11.0.0\LICENSE.txt
+- microsoft.aspnetcore.app.runtime.win-x64\11.0.0\THIRD-PARTY-NOTICES.TXT
+- system.security.cryptography.protecteddata\9.0.0\LICENSE.TXT
+- system.security.cryptography.protecteddata\9.0.0\THIRD-PARTY-NOTICES.TXT
+- system.speech\11.0.0\THIRD-PARTY-NOTICES.TXT
+
+Origen de los textos de AWS
+---------------------------
+Copiados sin modificaciones de los archivos oficiales del repositorio
+aws/aws-sdk-net:
+- https://raw.githubusercontent.com/aws/aws-sdk-net/main/License.txt
+- https://raw.githubusercontent.com/aws/aws-sdk-net/main/Notice.txt
+
+Origen del texto de NAudio
+--------------------------
+Copiado sin modificaciones de license.txt del paquete NuGet NAudio 2.2.1.
