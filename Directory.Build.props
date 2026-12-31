@@ -1,0 +1,6 @@
+<Project>
+  <!-- Única fuente del número de versión de CotorrIA -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>
