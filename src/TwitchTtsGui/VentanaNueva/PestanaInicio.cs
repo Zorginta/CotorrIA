@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using TwitchTtsApp;
+using TwitchTtsApp.Actualizaciones;
 using TwitchTtsApp.Logging;
 
 namespace TwitchTtsGui.VentanaNueva;
@@ -16,6 +18,7 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
     private readonly TtsUsageTracker? usageTracker;
     private readonly ColumnaAjustes columna;
     private readonly Label consumoInicio;
+    private readonly LinkLabel avisoVersionInicio;
     private readonly SeccionTwitch? seccionTwitch;
     private readonly AppLogger? logger;
     private readonly TtsQueue? cola;
@@ -23,8 +26,13 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
     private readonly Label? colaSonando;
     private readonly Label? colaEspera;
     private readonly Button? botonPausa;
+    private readonly CancellationToken tokenVidaApp;
     private int suscriptoCola;
     private int colaPendiente;
+    private int comprobacionVersionIniciada;
+    private int comprobacionVersionCancelada;
+    private CancellationTokenSource? ctsComprobacion;
+    private string? urlVersionDisponible;
 
     public PestanaInicio(
         TtsUsageTracker? usageTracker = null,
@@ -41,6 +49,7 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
         this.logger = logger;
         this.cola = cola;
         this.limpiarCooldownsIa = limpiarCooldownsIa;
+        this.tokenVidaApp = tokenVidaApp;
         BackColor = UiColors.Background;
         ForeColor = UiColors.Text;
 
@@ -95,9 +104,27 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
             Margin = new Padding(0, 0, 0, Escalar(10))
         };
 
+        avisoVersionInicio = new LinkLabel
+        {
+            Name = "avisoVersionInicio",
+            Text = string.Empty,
+            AutoSize = false,
+            Visible = false,
+            Width = 1,
+            Height = 0,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right,
+            LinkColor = UiColors.Accent,
+            ActiveLinkColor = UiColors.AccentHover,
+            VisitedLinkColor = UiColors.Accent,
+            BackColor = Color.Transparent,
+            Margin = Padding.Empty
+        };
+        avisoVersionInicio.LinkClicked += (_, _) => AbrirEnlaceVersion();
+
         columna.AgregarSuelto(titulo);
         columna.AgregarSuelto(consumoInicio);
         consumoInicio.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        columna.AgregarSuelto(avisoVersionInicio);
 
         if (controladorTwitch is not null)
         {
@@ -456,19 +483,159 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
         }
     }
 
+    private void IniciarComprobacionVersion()
+    {
+        if (Interlocked.Exchange(ref comprobacionVersionIniciada, 1) != 0)
+            return;
+        if (IsDisposed || Disposing)
+            return;
+
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(tokenVidaApp);
+        Interlocked.Exchange(ref ctsComprobacion, cts);
+        _ = ComprobarVersionAsync(cts);
+    }
+
+    private async Task ComprobarVersionAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            var comprobador = new ComprobadorActualizaciones();
+            var resultado = await comprobador.ComprobarAsync(cts.Token);
+            AplicarResultadoVersion(resultado);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception)
+        {
+            if (Volatile.Read(ref comprobacionVersionCancelada) == 0)
+                logger?.Log("ACTUALIZACION_FALLO", "ERROR");
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref ctsComprobacion, null, cts);
+            cts.Dispose();
+        }
+    }
+
+    private void AplicarResultadoVersion(ResultadoActualizacion resultado)
+    {
+        if (Volatile.Read(ref comprobacionVersionCancelada) != 0 ||
+            IsDisposed || Disposing)
+        {
+            return;
+        }
+
+        if (resultado.Estado == EstadoActualizacion.Fallo)
+        {
+            logger?.Log("ACTUALIZACION_FALLO", CodigoFalloVersion(resultado.Motivo));
+            return;
+        }
+        if (resultado.Estado != EstadoActualizacion.Disponible)
+            return;
+
+        if (!IsHandleCreated)
+            return;
+        if (InvokeRequired)
+        {
+            try
+            {
+                BeginInvoke((MethodInvoker)(() => AplicarResultadoVersion(resultado)));
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            return;
+        }
+
+        var version = resultado.Version;
+        var url = resultado.Url;
+        if (string.IsNullOrEmpty(version) ||
+            url is null ||
+            !VersionPublicada.EsUrlPermitida(url))
+        {
+            logger?.Log("ACTUALIZACION_FALLO", "URL_RECHAZADA");
+            return;
+        }
+        if (avisoVersionInicio.IsDisposed || columna.IsDisposed)
+            return;
+
+        urlVersionDisponible = url;
+        avisoVersionInicio.AutoSize = true;
+        avisoVersionInicio.Text = $"Nueva versión disponible: v{version}";
+        avisoVersionInicio.Margin = new Padding(0, 0, 0, Escalar(10));
+        avisoVersionInicio.Visible = true;
+        columna.Recalcular();
+        logger?.Log("ACTUALIZACION", "DISPONIBLE");
+    }
+
+    private void AbrirEnlaceVersion()
+    {
+        if (Volatile.Read(ref comprobacionVersionCancelada) != 0)
+            return;
+
+        var url = urlVersionDisponible;
+        if (url is null || !VersionPublicada.EsUrlPermitida(url))
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception)
+        {
+            logger?.Log("ACTUALIZACION_ENLACE_FALLO", "PROCESO");
+        }
+    }
+
+    private static string CodigoFalloVersion(MotivoFalloActualizacion motivo) =>
+        motivo switch
+        {
+            MotivoFalloActualizacion.Red => "RED",
+            MotivoFalloActualizacion.Timeout => "TIMEOUT",
+            MotivoFalloActualizacion.Http403 => "HTTP_403",
+            MotivoFalloActualizacion.Http404 => "HTTP_404",
+            MotivoFalloActualizacion.Http429 => "HTTP_429",
+            MotivoFalloActualizacion.HttpOtro => "HTTP_OTRO",
+            MotivoFalloActualizacion.RespuestaInvalida => "RESPUESTA_INVALIDA",
+            MotivoFalloActualizacion.VersionInvalida => "VERSION_INVALIDA",
+            MotivoFalloActualizacion.UrlRechazada => "URL_RECHAZADA",
+            _ => "ERROR"
+        };
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
         ActualizarCola();
+        IniciarComprobacionVersion();
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing && Interlocked.Exchange(ref suscriptoCola, 0) == 1)
+        if (disposing)
         {
-            var colaActual = cola;
-            if (colaActual is not null)
-                colaActual.Cambio -= RecibirCambioCola;
+            if (Interlocked.Exchange(ref suscriptoCola, 0) == 1)
+            {
+                var colaActual = cola;
+                if (colaActual is not null)
+                    colaActual.Cambio -= RecibirCambioCola;
+            }
+
+            Interlocked.Exchange(ref comprobacionVersionCancelada, 1);
+            var cts = Interlocked.Exchange(ref ctsComprobacion, null);
+            if (cts is not null)
+            {
+                try
+                {
+                    cts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
         }
         base.Dispose(disposing);
     }
