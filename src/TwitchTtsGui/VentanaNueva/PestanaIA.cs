@@ -43,7 +43,7 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
     private readonly NumericUpDown maxPerMinute = new();
     private readonly NumericUpDown maxPerDay = new();
     private readonly NumericUpDown maxPerUserPerDay = new();
-    private readonly NumericUpDown temperature = new();
+    private readonly CampoTexto temperature = new();
     private readonly NumericUpDown maxTokens = new();
     private readonly CheckBox chatNoticesEnabled = new();
     private readonly CampoTexto cooldownNoticeText = new();
@@ -94,6 +94,7 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
     private int maxPerDayGuardado;
     private int maxPerUserPerDayGuardado;
     private decimal temperatureGuardada;
+    private decimal temperatureValida;
     private int maxTokensGuardado;
     private bool chatNoticesEnabledGuardado;
     private string cooldownNoticeTextGuardado = "";
@@ -276,7 +277,13 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
             ? 0.9
             : Math.Clamp(config.AiTemperature, 0.0, 2.0);
         temperature.Name = "temperatura";
-        ConfigurarDecimal(temperature, 0.0m, 2.0m, (decimal)temperatura, 1, 0.1m);
+        temperature.MaxLength = 10;
+        ConfigurarTexto(temperature);
+        temperature.Width = Escalar(110);
+        temperature.Anchor = AnchorStyles.Right;
+        temperatureValida = TemperaturaIa.Normalizar((decimal)temperatura);
+        temperature.Text = TemperaturaIa.Formatear(temperatureValida);
+        temperature.AlPerderFoco += (_, _) => NormalizarCampoTemperatura();
 
         maxTokens.Name = "maximoTokens";
         ConfigurarNumero(maxTokens, 20, 1000, config.AiMaxTokens);
@@ -875,7 +882,7 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
         NormalizarEntero(maxPerMinute.Value, 0, 120) != maxPerMinuteGuardado ||
         NormalizarEntero(maxPerDay.Value, 0, 100000) != maxPerDayGuardado ||
         NormalizarEntero(maxPerUserPerDay.Value, 0, 100000) != maxPerUserPerDayGuardado ||
-        NormalizarTemperatura(temperature.Value) != temperatureGuardada ||
+        ObtenerTemperatura() != temperatureGuardada ||
         NormalizarEntero(maxTokens.Value, 20, 1000) != maxTokensGuardado ||
         chatNoticesEnabled.Checked != chatNoticesEnabledGuardado ||
         !string.Equals(NormalizarTexto(cooldownNoticeText.Text), cooldownNoticeTextGuardado, StringComparison.Ordinal) ||
@@ -908,7 +915,8 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
         maxPerMinute.Value = Math.Clamp(maxPerMinuteGuardado, 0, 120);
         maxPerDay.Value = Math.Clamp(maxPerDayGuardado, 0, 100000);
         maxPerUserPerDay.Value = Math.Clamp(maxPerUserPerDayGuardado, 0, 100000);
-        temperature.Value = Math.Clamp(temperatureGuardada, 0m, 2m);
+        temperatureValida = TemperaturaIa.Normalizar(temperatureGuardada);
+        temperature.Text = TemperaturaIa.Formatear(temperatureValida);
         maxTokens.Value = Math.Clamp(maxTokensGuardado, 20, 1000);
         chatNoticesEnabled.Checked = chatNoticesEnabledGuardado;
         cooldownNoticeText.Text = cooldownNoticeTextGuardado;
@@ -1116,8 +1124,17 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
     private static int NormalizarEntero(decimal valor, int minimo, int maximo) =>
         Math.Clamp((int)valor, minimo, maximo);
 
-    private static decimal NormalizarTemperatura(decimal valor) =>
-        Math.Round(Math.Clamp(valor, 0m, 2m), 1, MidpointRounding.AwayFromZero);
+    private decimal ObtenerTemperatura() =>
+        TemperaturaIa.TryParse(temperature.Text, out var valor) ? valor : temperatureValida;
+
+    private void NormalizarCampoTemperatura()
+    {
+        var valor = ObtenerTemperatura();
+        temperatureValida = valor;
+        var texto = TemperaturaIa.Formatear(valor);
+        if (!string.Equals(temperature.Text, texto, StringComparison.Ordinal))
+            temperature.Text = texto;
+    }
 
     private string ObtenerTrigger() => AiTriggerValidator.Normalize(triggerCommand.Text);
 
@@ -1146,7 +1163,7 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
         maxPerMinuteGuardado = NormalizarEntero(maxPerMinute.Value, 0, 120);
         maxPerDayGuardado = NormalizarEntero(maxPerDay.Value, 0, 100000);
         maxPerUserPerDayGuardado = NormalizarEntero(maxPerUserPerDay.Value, 0, 100000);
-        temperatureGuardada = NormalizarTemperatura(temperature.Value);
+        temperatureGuardada = ObtenerTemperatura();
         maxTokensGuardado = NormalizarEntero(maxTokens.Value, 20, 1000);
         chatNoticesEnabledGuardado = chatNoticesEnabled.Checked;
         cooldownNoticeTextGuardado = NormalizarTexto(cooldownNoticeText.Text);
@@ -1189,6 +1206,7 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
         var forgetNoticeEnabledAnterior = config.AiForgetNoticeEnabled;
         var forgetNoticeTextAnterior = config.AiForgetNoticeText;
 
+        var temperaturaActual = ObtenerTemperatura();
         var fraseError = NormalizarTexto(errorPhrase.Text);
         if (fraseError.Length > 200)
         {
@@ -1232,7 +1250,7 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
         config.AiMaxPerMinute = (int)maxPerMinute.Value;
         config.AiMaxPerDay = (int)maxPerDay.Value;
         config.AiMaxPerUserPerDay = (int)maxPerUserPerDay.Value;
-        config.AiTemperature = (double)NormalizarTemperatura(temperature.Value);
+        config.AiTemperature = (double)temperaturaActual;
         config.AiMaxTokens = (int)maxTokens.Value;
         config.AiChatNoticesEnabled = chatNoticesEnabled.Checked;
         config.AiCooldownNoticeText = NormalizarTexto(cooldownNoticeText.Text);
@@ -1300,6 +1318,8 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
         dailyLimitNoticeText.Text = config.AiDailyLimitNoticeText;
         forgetNoticeText.Text = config.AiForgetNoticeText;
         cooldownIaUsuario.Value = Math.Clamp(config.CooldownSeconds, 0, 3600);
+        temperatureValida = temperaturaActual;
+        temperature.Text = TemperaturaIa.Formatear(temperaturaActual);
         CapturarEstadoGuardado();
         ActualizarProveedorPorUrl(principal: true);
         ActualizarProveedorPorUrl(principal: false);

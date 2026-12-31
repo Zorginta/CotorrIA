@@ -60,6 +60,12 @@ internal sealed class CampoTexto : Panel
         remove => entrada.TextChanged -= value;
     }
 
+    public event EventHandler? AlPerderFoco
+    {
+        add => entrada.Leave += value;
+        remove => entrada.Leave -= value;
+    }
+
     protected override void OnBackColorChanged(EventArgs e)
     {
         base.OnBackColorChanged(e);
