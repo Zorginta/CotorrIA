@@ -428,6 +428,8 @@ FodyWeavers.xsd
 # Datos de CotorrIA (nunca subir)
 config.json
 aws.protected
+*.protected
+usage.json
 ai-*.json
 stt_usage.json
 *.pem

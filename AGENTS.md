@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## Qué es este proyecto
-Bot de IA con voz para el chat de Twitch (nombre provisorio: Bardeador). Lee mensajes del chat, los manda a un modelo de IA (API en la nube) que responde con una personalidad configurable, y la RESPUESTA se dice en voz alta (Fish Audio). Es una app APARTE, copiada de Zorginta/Twitch-Kick-TTS. C# / .NET (NO Rust), target net11.0-windows, Windows Forms. GUI principal: src/TwitchTtsGui/Program.cs (~4.200 líneas).
+Bot de IA con voz para el chat de Twitch (CotorrIA, https://github.com/Zorginta/CotorrIA). Lee mensajes del chat, los manda a un modelo de IA (API en la nube) que responde con una personalidad configurable, y la RESPUESTA se dice en voz alta (Fish Audio). Es una app APARTE, copiada de Zorginta/Twitch-Kick-TTS. C# / .NET (NO Rust), target net11.0-windows, Windows Forms. GUI principal: src/TwitchTtsGui/Program.cs (~4.200 líneas).
 
 ## Reglas de trabajo
 - Hacé SOLO lo que pide el paso actual. Cambios mínimos, nada de refactors ni "mejoras" extra.
