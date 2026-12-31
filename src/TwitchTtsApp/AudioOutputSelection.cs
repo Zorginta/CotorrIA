@@ -30,29 +30,30 @@ public static class AudioOutputSelection
             opciones.Insert(0, predeterminada);
         }
 
-        var nombre = nombrePreferido ?? "";
-        var seleccionada = opciones.FirstOrDefault(dispositivo =>
-            dispositivo.Disponible &&
-            dispositivo.DeviceNumber == numeroPreferido &&
-            dispositivo.Name.Equals(nombre, StringComparison.OrdinalIgnoreCase));
-        seleccionada ??= opciones.FirstOrDefault(dispositivo =>
-            dispositivo.Disponible &&
-            dispositivo.Name.Equals(nombre, StringComparison.OrdinalIgnoreCase));
-
-        if (seleccionada is null)
+        var nombre = AudioOutputDeviceService.NormalizeDeviceName(nombrePreferido);
+        AudioOutputDeviceOption seleccionada = predeterminada;
+        if (nombre.Length > 0)
         {
-            if (!string.IsNullOrWhiteSpace(nombre))
+            var encontrada = AudioOutputDeviceService.FindMatchingDevice(
+                opciones,
+                numeroPreferido,
+                nombre,
+                out var ambiguo);
+            if (encontrada is not null)
             {
-                seleccionada = new AudioOutputDeviceOption(
-                    numeroPreferido,
-                    nombre,
-                    $"{nombre} (no conectado)",
-                    false);
-                opciones.Add(seleccionada);
+                seleccionada = encontrada;
             }
             else
             {
-                seleccionada = predeterminada;
+                var display = ambiguo
+                    ? $"{nombre} (no disponible)"
+                    : $"{nombre} (sin conexión)";
+                seleccionada = new AudioOutputDeviceOption(
+                    numeroPreferido,
+                    nombre,
+                    display,
+                    false);
+                opciones.Add(seleccionada);
             }
         }
 
@@ -78,7 +79,7 @@ public static class AudioOutputSelection
         try
         {
             numeroFinal = resolver(seleccionada.DeviceNumber, seleccionada.Name);
-            nombreFinal = seleccionada.Name;
+            nombreFinal = AudioOutputDeviceService.NormalizeDeviceName(seleccionada.Name);
             return true;
         }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
@@ -98,10 +99,12 @@ public static class AudioOutputSelection
 
         try
         {
-            return enumerar().Any(dispositivo =>
-                dispositivo.Disponible &&
-                dispositivo.DeviceNumber >= 0 &&
-                dispositivo.Name.Equals(seleccionada.Name, StringComparison.OrdinalIgnoreCase));
+            var dispositivos = enumerar();
+            return AudioOutputDeviceService.FindMatchingDevice(
+                dispositivos,
+                seleccionada.DeviceNumber,
+                seleccionada.Name,
+                out _) is not null;
         }
         catch
         {

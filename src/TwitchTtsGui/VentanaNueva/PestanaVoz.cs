@@ -2846,13 +2846,21 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         }
         else
         {
-            var opcionAudio = salidaAudio.Items.OfType<AudioOutputDeviceOption>().FirstOrDefault(
+            var opcionesAudio = salidaAudio.Items
+                .OfType<AudioOutputDeviceOption>()
+                .ToList();
+            var opcionAudio = opcionesAudio.FirstOrDefault(
                 opcion =>
                     opcion.DeviceNumber == guardado.AudioNumero &&
                     string.Equals(
                         NormalizarTexto(opcion.Name),
                         guardado.AudioNombre,
                         StringComparison.OrdinalIgnoreCase));
+            opcionAudio ??= AudioOutputDeviceService.FindMatchingDevice(
+                opcionesAudio,
+                guardado.AudioNumero,
+                guardado.AudioNombre,
+                out _);
             if (opcionAudio is null)
             {
                 opcionAudio = new AudioOutputDeviceOption(
