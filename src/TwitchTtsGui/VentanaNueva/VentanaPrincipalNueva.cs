@@ -45,7 +45,8 @@ internal sealed class VentanaPrincipalNueva : Form
         ControladorTwitch? controladorTwitch = null,
         Func<IWin32Window?, TwitchOAuthService.DeviceLogin, CancellationToken, Task<bool>>? confirmarLoginTwitch = null,
         CancellationToken tokenVidaApp = default,
-        Action? limpiarCooldownsIa = null)
+        Action? limpiarCooldownsIa = null,
+        AvisoVozEstado? avisoVoz = null)
     {
         TemaUi.UseDarkTheme = config.UseDarkTheme;
         this.config = config;
@@ -308,12 +309,14 @@ internal sealed class VentanaPrincipalNueva : Form
             Seleccionar(destino);
         }
 
+        var avisoVozCompartido = avisoVoz ?? new AvisoVozEstado();
         foreach (var definicion in FabricaPestanas.CrearTodas(
                      config, secret, history, memory, pushToTalk, logger, alGuardarIa, enviarAviso,
                      listarVocesWindows, cargadorOpciones, queue, usageTracker, voiceToAi,
                      guardarConfig, guardarSecret, controladorTwitch, confirmarLoginTwitch,
                      tokenVidaApp: tokenVidaApp,
-                     limpiarCooldownsIa: limpiarCooldownsIa))
+                     limpiarCooldownsIa: limpiarCooldownsIa,
+                     avisoVoz: avisoVozCompartido))
         {
             var contenido = definicion.Contenido;
             contenido.Dock = DockStyle.Fill;
@@ -611,7 +614,8 @@ internal sealed class VentanaPrincipalNueva : Form
             controladorTwitch: host.ControladorTwitch,
             confirmarLoginTwitch: DialogoVinculoTwitch.ConfirmarInicioSesionAsync,
             tokenVidaApp: host.Token,
-            limpiarCooldownsIa: host.LimpiarCooldownsIa)
+            limpiarCooldownsIa: host.LimpiarCooldownsIa,
+            avisoVoz: host.AvisoVoz)
     {
         aplicacion = host;
         SuscribirEventosHost(host);

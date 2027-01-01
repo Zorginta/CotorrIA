@@ -38,6 +38,63 @@ internal sealed record ResultadoInicio(
     bool Cancelado,
     bool Error);
 
+internal sealed class AvisoVozEstado
+{
+    private readonly object sync = new();
+    private string? texto;
+
+    public event Action? Cambio;
+
+    public string? Texto
+    {
+        get
+        {
+            lock (sync)
+                return texto;
+        }
+    }
+
+    public void Actualizar(string? nuevoTexto)
+    {
+        var cambio = false;
+        lock (sync)
+        {
+            if (!string.Equals(texto, nuevoTexto, StringComparison.Ordinal))
+            {
+                texto = nuevoTexto;
+                cambio = true;
+            }
+        }
+
+        if (!cambio)
+            return;
+
+        var handlers = Cambio;
+        if (handlers is null)
+            return;
+
+        foreach (var handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                ((Action)handler)();
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
+    public static string? TextoPara(VozGuardadaEstado estado) => estado switch
+    {
+        VozGuardadaEstado.SinVoz =>
+            "No hay una voz guardada para el proveedor de voz actual. Elegí una voz en la pestaña Voz.",
+        VozGuardadaEstado.NoDisponible =>
+            "La voz guardada no está disponible para la clave actual del proveedor de voz. Cargá las voces y elegí una voz.",
+        _ => null
+    };
+}
+
 internal sealed class AplicacionBardeador
 {
     private enum EstadoVida
@@ -87,6 +144,9 @@ internal sealed class AplicacionBardeador
     private readonly TimeSpan presupuestoCierre;
     private readonly object guardadoLock = new();
     private readonly object estadoLock = new();
+    private readonly AvisoVozEstado avisoVoz = new();
+    private readonly object avisoVozLock = new();
+    private (TtsProvider Proveedor, string Voz, string HuellaClave)? snapshotAvisoVoz;
 
     private EstadoVida estado = EstadoVida.NoIniciado;
     private Task<ResultadoInicio>? tareaInicio;
@@ -206,6 +266,7 @@ internal sealed class AplicacionBardeador
         voiceProcessor.StatusChanged += OnVoiceStatusChanged;
         voiceProcessor.LastTextChanged += OnVoiceLastTextChanged;
         engine.FallbackUsed += OnEngineFallbackUsed;
+        engine.VozGuardadaCambio += OnEngineVozGuardadaCambio;
         queue.PlaybackError += OnQueuePlaybackError;
         controladorTwitch.EstadoCambiado += OnTwitchStateChanged;
         kick.StatusChanged += OnKickStatusChanged;
@@ -233,6 +294,7 @@ internal sealed class AplicacionBardeador
     public AiServiceHolder AiServiceHolder => aiServiceHolder;
     public TtsUsageTracker UsageTracker => usageTracker;
     public TtsEngine Engine => engine;
+    public AvisoVozEstado AvisoVoz => avisoVoz;
     public TwitchOAuthService OAuth => oauth;
     public TtsQueue Queue => queue;
     public ChatMessageHandler ChatHandler => chatMessageHandler;
@@ -361,6 +423,7 @@ internal sealed class AplicacionBardeador
     {
         lock (guardadoLock)
             guardarConfig();
+        ActualizarAvisoVozTrasGuardar();
     }
 
     public void GuardarSecret(AppConfig.AwsSecret valor)
@@ -368,6 +431,7 @@ internal sealed class AplicacionBardeador
         ArgumentNullException.ThrowIfNull(valor);
         lock (guardadoLock)
             guardarSecret(valor);
+        ActualizarAvisoVozTrasGuardar();
     }
 
     public bool TryEnviarMensajeChat(string texto) => twitch.TrySendMessage(texto);
@@ -903,6 +967,7 @@ internal sealed class AplicacionBardeador
         voiceProcessor.StatusChanged -= OnVoiceStatusChanged;
         voiceProcessor.LastTextChanged -= OnVoiceLastTextChanged;
         engine.FallbackUsed -= OnEngineFallbackUsed;
+        engine.VozGuardadaCambio -= OnEngineVozGuardadaCambio;
         queue.PlaybackError -= OnQueuePlaybackError;
         controladorTwitch.EstadoCambiado -= OnTwitchStateChanged;
         kick.StatusChanged -= OnKickStatusChanged;
@@ -980,6 +1045,99 @@ internal sealed class AplicacionBardeador
             return;
         EmitirEvento(() => RespaldoTtsUsado?.Invoke(primary, fallback));
     }
+
+    private void OnEngineVozGuardadaCambio(TtsProvider provider, VozGuardadaEstado estado)
+    {
+        if (EstaCerrandoOCerrado())
+            return;
+        if (provider != config.Provider)
+            return;
+        if (provider is not (TtsProvider.FishAudio or TtsProvider.ElevenLabs or TtsProvider.TtsMonster))
+            return;
+
+        if (estado == VozGuardadaEstado.Ok)
+        {
+            LimpiarAvisoVoz();
+            return;
+        }
+
+        var texto = AvisoVozEstado.TextoPara(estado);
+        if (texto is null)
+            return;
+
+        var snapshot = (
+            provider,
+            ObtenerVozGuardada(provider),
+            engine.ObtenerHuellaClaveActual(provider));
+        lock (avisoVozLock)
+        {
+            snapshotAvisoVoz = snapshot;
+            avisoVoz.Actualizar(texto);
+        }
+    }
+
+    private void ActualizarAvisoVozTrasGuardar()
+    {
+        var provider = config.Provider;
+        if (provider is not (TtsProvider.FishAudio or TtsProvider.ElevenLabs or TtsProvider.TtsMonster))
+        {
+            LimpiarAvisoVoz();
+            return;
+        }
+
+        var estado = engine.EvaluarVozGuardadaEnCache(provider);
+        if (estado != VozGuardadaEstado.Desconocido)
+        {
+            var texto = AvisoVozEstado.TextoPara(estado);
+            if (texto is null)
+            {
+                LimpiarAvisoVoz();
+            }
+            else
+            {
+                var snapshot = (
+                    provider,
+                    ObtenerVozGuardada(provider),
+                    engine.ObtenerHuellaClaveActual(provider));
+                lock (avisoVozLock)
+                {
+                    snapshotAvisoVoz = snapshot;
+                    avisoVoz.Actualizar(texto);
+                }
+            }
+            return;
+        }
+
+        var actual = (
+            provider,
+            ObtenerVozGuardada(provider),
+            engine.ObtenerHuellaClaveActual(provider));
+        lock (avisoVozLock)
+        {
+            if (snapshotAvisoVoz is { } snapshot && !snapshot.Equals(actual))
+            {
+                snapshotAvisoVoz = null;
+                avisoVoz.Actualizar(null);
+            }
+        }
+    }
+
+    private void LimpiarAvisoVoz()
+    {
+        lock (avisoVozLock)
+        {
+            snapshotAvisoVoz = null;
+            avisoVoz.Actualizar(null);
+        }
+    }
+
+    private string ObtenerVozGuardada(TtsProvider provider) => provider switch
+    {
+        TtsProvider.FishAudio => config.FishAudioVoiceId ?? "",
+        TtsProvider.ElevenLabs => config.ElevenLabsVoiceId ?? "",
+        TtsProvider.TtsMonster => config.TtsMonsterVoiceId ?? "",
+        _ => ""
+    };
 
     private void OnQueuePlaybackError(Exception ex)
     {

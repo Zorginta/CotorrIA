@@ -10,6 +10,14 @@ using TwitchTtsApp.Logging;
 
 namespace TwitchTtsApp;
 
+public enum VozGuardadaEstado
+{
+    Ok,
+    SinVoz,
+    NoDisponible,
+    Desconocido
+}
+
 public sealed class TtsQuotaExceededException : Exception
 {
     public TtsQuotaExceededException(string provider, string details)
@@ -58,6 +66,8 @@ public sealed class CloudTtsService
     private readonly AppLogger? logger;
     private readonly HttpClient httpClient;
     private readonly ConcurrentDictionary<TtsProvider, (string ClaveHash, IReadOnlySet<string> Ids)> spanishVoiceIds = new();
+
+    public event Action<TtsProvider, VozGuardadaEstado>? VozGuardadaCambio;
 
     public CloudTtsService(
         AppConfig config,
@@ -133,11 +143,18 @@ public sealed class CloudTtsService
     {
         var voiceId = GetConfiguredVoiceId(provider);
         if (string.IsNullOrWhiteSpace(voiceId))
+        {
+            EmitirVozGuardada(provider, VozGuardadaEstado.SinVoz);
             throw new InvalidOperationException($"Elegí una voz española de {GetProviderName(provider)}.");
+        }
         if (!await IsConfiguredVoiceSpanishAsync(provider, voiceId, cancellationToken))
+        {
+            EmitirVozGuardada(provider, VozGuardadaEstado.NoDisponible);
             throw new InvalidOperationException(
                 $"La voz guardada de {GetProviderName(provider)} no está identificada como español. " +
                 "Actualizá la lista y elegí una voz española antes de sintetizar.");
+        }
+        EmitirVozGuardada(provider, VozGuardadaEstado.Ok);
 
         return await (provider switch
         {
@@ -163,6 +180,53 @@ public sealed class CloudTtsService
         }
 
         return entrada.Ids?.Contains(voiceId) == true;
+    }
+
+    public VozGuardadaEstado EvaluarVozGuardadaEnCache(TtsProvider provider)
+    {
+        if (provider is not (TtsProvider.FishAudio or TtsProvider.ElevenLabs or TtsProvider.TtsMonster))
+            return VozGuardadaEstado.Desconocido;
+
+        var voiceId = GetConfiguredVoiceId(provider);
+        if (string.IsNullOrWhiteSpace(voiceId))
+            return VozGuardadaEstado.SinVoz;
+
+        var claveActual = ObtenerClaveApi(provider);
+        if (string.IsNullOrWhiteSpace(claveActual))
+            return VozGuardadaEstado.Desconocido;
+
+        var claveHash = HuellaClave(claveActual);
+        if (!spanishVoiceIds.TryGetValue(provider, out var entrada) ||
+            !string.Equals(entrada.ClaveHash, claveHash, StringComparison.Ordinal))
+        {
+            return VozGuardadaEstado.Desconocido;
+        }
+
+        return entrada.Ids?.Contains(voiceId) == true
+            ? VozGuardadaEstado.Ok
+            : VozGuardadaEstado.NoDisponible;
+    }
+
+    public string ObtenerHuellaClaveActual(TtsProvider provider) =>
+        HuellaClave(ObtenerClaveApi(provider));
+
+    private void EmitirVozGuardada(TtsProvider provider, VozGuardadaEstado estado)
+    {
+        logger?.Log("TTS_VOZ_DIAG", $"{(int)provider}:{estado}");
+        var handlers = VozGuardadaCambio;
+        if (handlers is null)
+            return;
+
+        foreach (var handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                ((Action<TtsProvider, VozGuardadaEstado>)handler)(provider, estado);
+            }
+            catch (Exception)
+            {
+            }
+        }
     }
 
     private string ObtenerClaveApi(TtsProvider provider) =>

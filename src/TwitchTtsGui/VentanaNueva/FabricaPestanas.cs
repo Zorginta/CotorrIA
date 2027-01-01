@@ -28,7 +28,8 @@ internal static class FabricaPestanas
         ControladorTwitch? controladorTwitch = null,
         Func<IWin32Window?, TwitchOAuthService.DeviceLogin, CancellationToken, Task<bool>>? confirmarLoginTwitch = null,
         CancellationToken tokenVidaApp = default,
-        Action? limpiarCooldownsIa = null)
+        Action? limpiarCooldownsIa = null,
+        AvisoVozEstado? avisoVoz = null)
     {
         return
         [
@@ -41,7 +42,8 @@ internal static class FabricaPestanas
                 guardarConfig: guardarConfig,
                 tokenVidaApp: tokenVidaApp,
                 cola: queue,
-                limpiarCooldownsIa: limpiarCooldownsIa)),
+                limpiarCooldownsIa: limpiarCooldownsIa,
+                avisoVoz: avisoVoz)),
             new("Personalidad", new PestanaPersonalidad(config, logger, guardarConfig)),
             new("IA", new PestanaIA(
                 config, secret, logger,
@@ -60,7 +62,8 @@ internal static class FabricaPestanas
                 cargadorOpciones: cargadorOpciones,
                 queue: queue,
                 usageTracker: usageTracker,
-                voiceToAi: voiceToAi)),
+                voiceToAi: voiceToAi,
+                avisoVoz: avisoVoz)),
             new("Filtros", new PestanaFiltros(config, logger, guardarConfig)),
             new("Memoria", new PestanaMemoria(config, history, memory, logger, guardarConfig)),
             new("Logs", new PestanaLogs())

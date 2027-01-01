@@ -210,6 +210,9 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
     private readonly ColumnaAjustes columnaElevenLabs = new();
     private readonly ColumnaAjustes columnaMonster = new();
     private readonly Label estado = new();
+    private readonly Label avisoVozLabel = new();
+    private readonly AvisoVozEstado? avisoVozEstado;
+    private int avisoVozPendiente;
     private readonly Button probarVoz = BotonesNuevos.Crear("Probar voz", 120);
     private readonly Label pruebaVozEstado = new();
     private readonly TtsVoiceTestRunner pruebaVozRunner;
@@ -233,12 +236,14 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         TtsUsageTracker? usageTracker = null,
         Func<IReadOnlyList<MicrophoneDeviceInfo>>? listarMicrofonos = null,
         IVoiceToAiMonitor? voiceToAi = null,
-        SttTestRunner? pruebaSttRunner = null)
+        SttTestRunner? pruebaSttRunner = null,
+        AvisoVozEstado? avisoVoz = null)
     {
         this.config = config ?? throw new ArgumentNullException(nameof(config));
         this.secret = secret ?? throw new ArgumentNullException(nameof(secret));
         this.pushToTalk = pushToTalk ?? throw new ArgumentNullException(nameof(pushToTalk));
         this.voiceToAi = voiceToAi;
+        avisoVozEstado = avisoVoz;
         teclaPttPendiente = PushToTalkKey.Normalize(config.AiPushToTalkKey);
         this.logger = logger;
         this.guardarConfig = guardarConfig ?? config.Save;
@@ -398,6 +403,19 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         aiVoiceToAiEnabled.ForeColor = UiColors.Text;
         aiVoiceToAiEnabled.BackColor = Color.Transparent;
         aiVoiceToAiEnabled.Margin = Padding.Empty;
+
+        avisoVozLabel.Name = "avisoVoz";
+        avisoVozLabel.Text = string.Empty;
+        avisoVozLabel.AutoSize = false;
+        avisoVozLabel.Visible = false;
+        avisoVozLabel.Width = 1;
+        avisoVozLabel.Height = 0;
+        avisoVozLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        avisoVozLabel.AutoEllipsis = true;
+        avisoVozLabel.TextAlign = ContentAlignment.MiddleLeft;
+        avisoVozLabel.ForeColor = UiColors.Warning;
+        avisoVozLabel.BackColor = Color.Transparent;
+        avisoVozLabel.Margin = Padding.Empty;
 
         ConfigurarCampoTexto(aiSttBaseUrl, "urlBaseGroqVoz", config.AiSttBaseUrl);
         ConfigurarCampoTexto(aiSttModel, "modeloGroqVoz", config.AiSttModel);
@@ -837,6 +855,7 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         AgregarFila("Proveedor", proveedorVoz);
         AgregarAyuda("Elegí el motor de voz.");
         columna.AgregarSuelto(contenedorProveedor);
+        columna.AgregarSuelto(avisoVozLabel);
 
         AgregarTitulo("Probar voz");
         AgregarAyuda("Usa la configuración y las claves actuales sin guardar cambios.");
@@ -995,6 +1014,11 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         }
 
         estadoGuardado = CapturarEstadoControles();
+        if (avisoVozEstado is not null)
+        {
+            avisoVozEstado.Cambio += RecibirCambioAvisoVoz;
+            AplicarAvisoVoz();
+        }
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -1002,6 +1026,7 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         base.OnHandleCreated(e);
         if (voiceToAi is not null)
             AplicarValoresActualesVozATexto();
+        AplicarAvisoVoz();
     }
 
     protected override void Dispose(bool disposing)
@@ -1013,6 +1038,8 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
                 voiceToAi.StatusChanged -= ManejarEstadoVozATexto;
                 voiceToAi.LastTextChanged -= ManejarUltimoTextoVozATexto;
             }
+            if (avisoVozEstado is not null)
+                avisoVozEstado.Cambio -= RecibirCambioAvisoVoz;
             pushToTalk.StatusChanged -= ManejarEstadoPtt;
             pushToTalk.KeyMessageChanged -= ManejarMensajeTeclaPtt;
             pushToTalk.ErrorMessage -= ManejarErrorPtt;
@@ -1050,6 +1077,70 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
     }
 
     private int Escalar(int pixelesLogicos) => estilos.Escalar(pixelesLogicos);
+
+    private void RecibirCambioAvisoVoz()
+    {
+        if (IsDisposed || Disposing)
+            return;
+        if (!IsHandleCreated)
+            return;
+        if (!InvokeRequired)
+        {
+            AplicarAvisoVoz();
+            return;
+        }
+        if (Interlocked.Exchange(ref avisoVozPendiente, 1) == 1)
+            return;
+
+        try
+        {
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                Interlocked.Exchange(ref avisoVozPendiente, 0);
+                if (IsDisposed || Disposing)
+                    return;
+                AplicarAvisoVoz();
+            }));
+        }
+        catch (ObjectDisposedException)
+        {
+            Interlocked.Exchange(ref avisoVozPendiente, 0);
+        }
+        catch (InvalidOperationException)
+        {
+            Interlocked.Exchange(ref avisoVozPendiente, 0);
+        }
+    }
+
+    private void AplicarAvisoVoz()
+    {
+        if (IsDisposed || Disposing || columna.IsDisposed || avisoVozLabel.IsDisposed)
+            return;
+
+        var texto = avisoVozEstado?.Texto;
+        var visible = !string.IsNullOrWhiteSpace(texto);
+        avisoVozLabel.Visible = visible;
+        avisoVozLabel.Text = visible ? texto : string.Empty;
+        if (visible)
+        {
+            var ancho = columna.ClientSize.Width - columna.Padding.Horizontal;
+            if (ancho <= 0)
+                ancho = ClientSize.Width - Padding.Horizontal;
+            if (ancho <= 0)
+                ancho = Escalar(400);
+            var medida = TextRenderer.MeasureText(
+                texto,
+                avisoVozLabel.Font,
+                new Size(Math.Max(1, ancho), int.MaxValue),
+                TextFormatFlags.WordBreak);
+            avisoVozLabel.Height = Math.Max(Escalar(28), medida.Height + Escalar(12));
+        }
+        else
+        {
+            avisoVozLabel.Height = 0;
+        }
+        columna.Recalcular();
+    }
 
     private void ConfigurarEstadoProveedor(Label etiqueta, string nombre, string texto)
     {

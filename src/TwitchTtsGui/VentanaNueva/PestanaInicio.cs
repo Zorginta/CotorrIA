@@ -18,7 +18,10 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
     private readonly TtsUsageTracker? usageTracker;
     private readonly ColumnaAjustes columna;
     private readonly Label consumoInicio;
+    private readonly Label avisoVozInicio;
     private readonly LinkLabel avisoVersionInicio;
+    private readonly AvisoVozEstado? avisoVozEstado;
+    private int avisoVozPendiente;
     private readonly SeccionTwitch? seccionTwitch;
     private readonly AppLogger? logger;
     private readonly TtsQueue? cola;
@@ -43,13 +46,15 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
         Action? guardarConfig = null,
         CancellationToken tokenVidaApp = default,
         TtsQueue? cola = null,
-        Action? limpiarCooldownsIa = null)
+        Action? limpiarCooldownsIa = null,
+        AvisoVozEstado? avisoVoz = null)
     {
         this.usageTracker = usageTracker;
         this.logger = logger;
         this.cola = cola;
         this.limpiarCooldownsIa = limpiarCooldownsIa;
         this.tokenVidaApp = tokenVidaApp;
+        avisoVozEstado = avisoVoz;
         BackColor = UiColors.Background;
         ForeColor = UiColors.Text;
 
@@ -104,6 +109,22 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
             Margin = new Padding(0, 0, 0, Escalar(10))
         };
 
+        avisoVozInicio = new Label
+        {
+            Name = "avisoVozInicio",
+            Text = string.Empty,
+            AutoSize = false,
+            Visible = false,
+            Width = 1,
+            Height = 0,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right,
+            AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft,
+            ForeColor = UiColors.Warning,
+            BackColor = Color.Transparent,
+            Margin = Padding.Empty
+        };
+
         avisoVersionInicio = new LinkLabel
         {
             Name = "avisoVersionInicio",
@@ -124,6 +145,7 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
         columna.AgregarSuelto(titulo);
         columna.AgregarSuelto(consumoInicio);
         consumoInicio.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        columna.AgregarSuelto(avisoVozInicio);
         columna.AgregarSuelto(avisoVersionInicio);
 
         if (controladorTwitch is not null)
@@ -301,6 +323,9 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
 
         ActualizarConsumo();
         ActualizarCola();
+        if (avisoVozEstado is not null)
+            avisoVozEstado.Cambio += RecibirCambioAvisoVoz;
+        AplicarAvisoVoz();
     }
 
     public bool HayCambios => seccionTwitch?.HayCambios ?? false;
@@ -310,6 +335,70 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
     public void DescartarCambios() => seccionTwitch?.DescartarCambios();
 
     private int Escalar(int pixelesLogicos) => LogicalToDeviceUnits(pixelesLogicos);
+
+    private void RecibirCambioAvisoVoz()
+    {
+        if (IsDisposed || Disposing)
+            return;
+        if (!IsHandleCreated)
+            return;
+        if (!InvokeRequired)
+        {
+            AplicarAvisoVoz();
+            return;
+        }
+        if (Interlocked.Exchange(ref avisoVozPendiente, 1) == 1)
+            return;
+
+        try
+        {
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                Interlocked.Exchange(ref avisoVozPendiente, 0);
+                if (IsDisposed || Disposing)
+                    return;
+                AplicarAvisoVoz();
+            }));
+        }
+        catch (ObjectDisposedException)
+        {
+            Interlocked.Exchange(ref avisoVozPendiente, 0);
+        }
+        catch (InvalidOperationException)
+        {
+            Interlocked.Exchange(ref avisoVozPendiente, 0);
+        }
+    }
+
+    private void AplicarAvisoVoz()
+    {
+        if (IsDisposed || Disposing || columna.IsDisposed || avisoVozInicio.IsDisposed)
+            return;
+
+        var texto = avisoVozEstado?.Texto;
+        var visible = !string.IsNullOrWhiteSpace(texto);
+        avisoVozInicio.Visible = visible;
+        avisoVozInicio.Text = visible ? texto : string.Empty;
+        if (visible)
+        {
+            var ancho = columna.ClientSize.Width - columna.Padding.Horizontal;
+            if (ancho <= 0)
+                ancho = ClientSize.Width - Padding.Horizontal;
+            if (ancho <= 0)
+                ancho = Escalar(400);
+            var medida = TextRenderer.MeasureText(
+                texto,
+                avisoVozInicio.Font,
+                new Size(Math.Max(1, ancho), int.MaxValue),
+                TextFormatFlags.WordBreak);
+            avisoVozInicio.Height = Math.Max(Escalar(28), medida.Height + Escalar(12));
+        }
+        else
+        {
+            avisoVozInicio.Height = 0;
+        }
+        columna.Recalcular();
+    }
 
     internal void ActualizarConsumo()
     {
@@ -609,6 +698,7 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        AplicarAvisoVoz();
         ActualizarCola();
         IniciarComprobacionVersion();
     }
@@ -617,6 +707,8 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
     {
         if (disposing)
         {
+            if (avisoVozEstado is not null)
+                avisoVozEstado.Cambio -= RecibirCambioAvisoVoz;
             if (Interlocked.Exchange(ref suscriptoCola, 0) == 1)
             {
                 var colaActual = cola;

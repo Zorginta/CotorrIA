@@ -31,6 +31,12 @@ public sealed class TtsEngine
 
     public event Action<TtsProvider, TtsProvider>? FallbackUsed;
 
+    public event Action<TtsProvider, VozGuardadaEstado>? VozGuardadaCambio
+    {
+        add => cloudSpeech.VozGuardadaCambio += value;
+        remove => cloudSpeech.VozGuardadaCambio -= value;
+    }
+
     public async Task<string?> SynthesizeAsync(string text, CancellationToken cancellationToken)
     {
         var primaryProvider = config.Provider;
@@ -201,6 +207,12 @@ public sealed class TtsEngine
         TtsProvider provider,
         CancellationToken cancellationToken) =>
         cloudSpeech.GetVoicesAsync(provider, cancellationToken);
+
+    public VozGuardadaEstado EvaluarVozGuardadaEnCache(TtsProvider provider) =>
+        cloudSpeech.EvaluarVozGuardadaEnCache(provider);
+
+    public string ObtenerHuellaClaveActual(TtsProvider provider) =>
+        cloudSpeech.ObtenerHuellaClaveActual(provider);
 
     public Task<IReadOnlyList<CloudTtsModelOption>> GetCloudModelsAsync(
         TtsProvider provider,
