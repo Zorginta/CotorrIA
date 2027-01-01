@@ -54,6 +54,13 @@ internal sealed class CampoTexto : Panel
         set => entrada.UseSystemPasswordChar = value;
     }
 
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public HorizontalAlignment TextAlign
+    {
+        get => entrada.TextAlign;
+        set => entrada.TextAlign = value;
+    }
+
     public new event EventHandler? TextChanged
     {
         add => entrada.TextChanged += value;

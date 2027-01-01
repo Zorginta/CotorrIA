@@ -281,6 +281,7 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
         ConfigurarTexto(temperature);
         temperature.Width = Escalar(110);
         temperature.Anchor = AnchorStyles.Right;
+        temperature.TextAlign = HorizontalAlignment.Center;
         temperatureValida = TemperaturaIa.Normalizar((decimal)temperatura);
         temperature.Text = TemperaturaIa.Formatear(temperatureValida);
         temperature.AlPerderFoco += (_, _) => NormalizarCampoTemperatura();
@@ -414,6 +415,7 @@ internal sealed class PestanaIA : UserControl, IPestanaConCambios
         AgregarAyuda("0.0 a 2.0.");
 
         AgregarFila("Largo máximo de respuesta (tokens)", maxTokens);
+        temperature.Height = maxTokens.Height;
         AgregarAyuda("20 a 1000. Si es muy bajo, la respuesta puede salir vacía.");
 
         AgregarTitulo("Límites y frase de error");
