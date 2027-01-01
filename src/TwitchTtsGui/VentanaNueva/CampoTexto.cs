@@ -121,10 +121,13 @@ internal sealed class CampoTexto : Panel
 
     private void PosicionarEntrada()
     {
-        var margen = Math.Max(1, LogicalToDeviceUnits(2));
+        var margenVertical = Math.Max(1, LogicalToDeviceUnits(2));
+        // Margen lateral simetrico (10 px logicos, como el texto de los desplegables):
+        // deja aire a la izquierda y mantiene centrado el texto alineado al centro.
+        var margenLateral = Math.Max(margenVertical, LogicalToDeviceUnits(10));
         var alto = entrada.PreferredHeight;
-        var ancho = Math.Max(1, ClientSize.Width - margen * 2);
+        var ancho = Math.Max(1, ClientSize.Width - margenLateral * 2);
         var y = Math.Max(0, (ClientSize.Height - alto) / 2);
-        entrada.SetBounds(margen, y, ancho, alto);
+        entrada.SetBounds(margenLateral, y, ancho, alto);
     }
 }
