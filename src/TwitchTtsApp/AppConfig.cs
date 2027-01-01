@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TwitchTtsApp.Ai;
@@ -103,6 +105,12 @@ public sealed class AppConfig
     public decimal ElevenLabsSpeed { get; set; } = 1m;
     public bool ElevenLabsSpeakerBoost { get; set; } = true;
     public string TtsMonsterVoiceId { get; set; } = "";
+    private Dictionary<string, string> vocesCloudPorClave = new();
+    public Dictionary<string, string> VocesCloudPorClave
+    {
+        get => vocesCloudPorClave ??= new();
+        set => vocesCloudPorClave = value ?? new();
+    }
     public bool TtsFallbackEnabled { get; set; }
     public List<TtsProvider> TtsFallbackProviders { get; set; } = [];
     public int VolumePercent { get; set; } = 80;
@@ -244,6 +252,74 @@ public sealed class AppConfig
     }
 
     public static int NormalizeVoiceMaxAgeSeconds(int value) => Math.Clamp(value, 0, 600);
+
+    public static bool UsaMemoriaVozPorClave(TtsProvider proveedor) =>
+        proveedor is TtsProvider.FishAudio or TtsProvider.ElevenLabs or TtsProvider.TtsMonster;
+
+    public static string? HuellaClaveVozCloud(TtsProvider proveedor, string? clave)
+    {
+        if (!UsaMemoriaVozPorClave(proveedor))
+            return null;
+        var recortada = (clave ?? "").Trim();
+        if (recortada.Length == 0)
+            return null;
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{proveedor}\0{recortada}"));
+        return Convert.ToHexString(hash);
+    }
+
+    public static string? CrearClaveVozCloud(TtsProvider proveedor, string? clave)
+    {
+        var huella = HuellaClaveVozCloud(proveedor, clave);
+        return huella is null ? null : $"{proveedor}:{huella}";
+    }
+
+    public static Dictionary<string, string> CopiarVocesCloudPorClave(
+        IReadOnlyDictionary<string, string>? origen)
+    {
+        var copia = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (origen is null)
+            return copia;
+        foreach (var par in origen)
+        {
+            if (string.IsNullOrWhiteSpace(par.Key) || string.IsNullOrWhiteSpace(par.Value))
+                continue;
+            copia[par.Key] = par.Value.Trim();
+        }
+        return copia;
+    }
+
+    public static void RegistrarVozCloud(
+        Dictionary<string, string>? destino,
+        TtsProvider proveedor,
+        string? clave,
+        string? voz)
+    {
+        if (destino is null)
+            return;
+        var claveVoz = CrearClaveVozCloud(proveedor, clave);
+        var vozId = (voz ?? "").Trim();
+        if (claveVoz is null || vozId.Length == 0)
+            return;
+        destino[claveVoz] = vozId;
+    }
+
+    public static string? ConsultarVozCloud(
+        IReadOnlyDictionary<string, string>? mapa,
+        TtsProvider proveedor,
+        string? clave)
+    {
+        var claveVoz = CrearClaveVozCloud(proveedor, clave);
+        if (claveVoz is null || mapa is null || !mapa.TryGetValue(claveVoz, out var voz))
+            return null;
+        var vozId = (voz ?? "").Trim();
+        return vozId.Length > 0 ? vozId : null;
+    }
+
+    public string? ConsultarVozRecordada(TtsProvider proveedor, string? clave) =>
+        ConsultarVozCloud(VocesCloudPorClave, proveedor, clave);
+
+    public void RecordarVoz(TtsProvider proveedor, string? clave, string? voz) =>
+        RegistrarVozCloud(VocesCloudPorClave, proveedor, clave, voz);
 
     public static string NormalizeAiSttPrompt(string? value)
     {

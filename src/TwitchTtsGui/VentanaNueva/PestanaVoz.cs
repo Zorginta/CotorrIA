@@ -120,6 +120,7 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
     private readonly object cargasLock = new();
     private readonly List<CancellationTokenSource> cargasActivas = new();
     private readonly Dictionary<Button, int> generacionCargas = new();
+    private readonly Dictionary<Button, CancellationTokenSource> ctsCargas = new();
     private readonly Dictionary<Button, (int Generacion, Label Estado)> estadosCargasActivas = new();
     private int secuenciaCarga;
     private bool vocesWindowsCargadas;
@@ -221,6 +222,8 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
     private Control? panelProveedorActivo;
     private bool actualizandoProveedor;
     private bool actualizandoAltoProveedor;
+    private bool asignandoClavesPorCodigo;
+    private Dictionary<string, string> vocesCloudPorClave = new(StringComparer.Ordinal);
     private EstadoControlesVoz estadoGuardado = new();
 
     public PestanaVoz(
@@ -248,6 +251,13 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         this.logger = logger;
         this.guardarConfig = guardarConfig ?? config.Save;
         this.guardarSecret = guardarSecret ?? SecretProtector.Save;
+        vocesCloudPorClave = AppConfig.CopiarVocesCloudPorClave(config.VocesCloudPorClave);
+        AgregarVozRecordadaInicial(
+            TtsProvider.FishAudio, secret.FishAudioApiKey, config.FishAudioVoiceId);
+        AgregarVozRecordadaInicial(
+            TtsProvider.ElevenLabs, secret.ElevenLabsApiKey, config.ElevenLabsVoiceId);
+        AgregarVozRecordadaInicial(
+            TtsProvider.TtsMonster, secret.TtsMonsterApiKey, config.TtsMonsterVoiceId);
         this.listarMicrofonos = listarMicrofonos ?? MicrophoneDevices.GetInputDevices;
         this.cargadorOpciones = cargadorOpciones ?? new VozOpcionesLoader(listarVocesWindows);
         estilos = new EstilosAjustes(this);
@@ -742,6 +752,13 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         ttsMonsterVoz.ValueMember = nameof(CloudTtsVoiceOption.Id);
         PoblarVozCloud(ttsMonsterVoz, config.TtsMonsterVoiceId);
 
+        fishClaveApi.TextChanged += (_, _) => ManejarCambioClaveCloud(
+            TtsProvider.FishAudio, fishClaveApi, fishVoz, fishCargarVoces);
+        elevenLabsClaveApi.TextChanged += (_, _) => ManejarCambioClaveCloud(
+            TtsProvider.ElevenLabs, elevenLabsClaveApi, elevenLabsVoz, elevenLabsCargarVoces);
+        ttsMonsterClaveApi.TextChanged += (_, _) => ManejarCambioClaveCloud(
+            TtsProvider.TtsMonster, ttsMonsterClaveApi, ttsMonsterVoz, ttsMonsterCargarVoces);
+
         columnaAws.AgregarSuelto(CrearTituloSeccion("Amazon Polly", fuenteTitulo));
         columnaAws.AgregarBloque(CrearEtiquetaSimple("Access key ID"), awsAccessKeyId, 4, 6);
         columnaAws.AgregarBloque(CrearEtiquetaSimple("Secret access key"), awsSecretAccessKey, 4, 6);
@@ -1222,7 +1239,10 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
     {
         CancellationTokenSource[] copia;
         lock (cargasLock)
+        {
             copia = cargasActivas.ToArray();
+            ctsCargas.Clear();
+        }
         var activas = estadosCargasActivas.ToArray();
 
         foreach (var cts in copia)
@@ -1255,13 +1275,49 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         }
     }
 
-    private bool CargaVigente(Button boton, int generacion, CancellationToken token) =>
+    private void CancelarCargaBoton(Button boton)
+    {
+        CancellationTokenSource? cts;
+        lock (cargasLock)
+        {
+            ctsCargas.TryGetValue(boton, out cts);
+            if (cts is not null)
+                ctsCargas.Remove(boton);
+        }
+        if (cts is not null)
+        {
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        generacionCargas.Remove(boton);
+        if (estadosCargasActivas.TryGetValue(boton, out var carga))
+        {
+            estadosCargasActivas.Remove(boton);
+            if (!carga.Estado.IsDisposed)
+                EstablecerEstadoCarga(carga.Estado, "Carga cancelada.", UiColors.Muted);
+        }
+        if (!boton.IsDisposed)
+            boton.Enabled = true;
+    }
+
+    private bool CargaVigente(
+        Button boton,
+        int generacion,
+        CancellationToken token,
+        Func<bool>? validar = null) =>
         !token.IsCancellationRequested &&
         !IsDisposed &&
         !Disposing &&
         !boton.IsDisposed &&
         generacionCargas.TryGetValue(boton, out var actual) &&
-        actual == generacion;
+        actual == generacion &&
+        (validar is null || validar());
 
     private async Task EjecutarCargaAsync<T>(
         Button boton,
@@ -1271,7 +1327,8 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         string eventoError,
         Func<CancellationToken, Task<T>> cargar,
         Action<T> aplicar,
-        Func<T, string> textoExito)
+        Func<T, string> textoExito,
+        Func<bool>? validar = null)
     {
         if (IsDisposed || Disposing || boton.IsDisposed || !boton.Enabled)
             return;
@@ -1289,12 +1346,15 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
 
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
         lock (cargasLock)
+        {
             cargasActivas.Add(cts);
+            ctsCargas[boton] = cts;
+        }
         var token = cts.Token;
         try
         {
             var resultado = await cargar(token);
-            if (!CargaVigente(boton, generacion, token))
+            if (!CargaVigente(boton, generacion, token, validar))
                 return;
 
             aplicar(resultado);
@@ -1306,7 +1366,7 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         }
         catch (Exception ex)
         {
-            if (!CargaVigente(boton, generacion, token))
+            if (!CargaVigente(boton, generacion, token, validar))
                 return;
 
             logger?.Log(eventoError, ex.GetType().Name);
@@ -1316,7 +1376,14 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         finally
         {
             lock (cargasLock)
+            {
                 cargasActivas.Remove(cts);
+                if (ctsCargas.TryGetValue(boton, out var ctsActual) &&
+                    ReferenceEquals(ctsActual, cts))
+                {
+                    ctsCargas.Remove(boton);
+                }
+            }
             cts.Dispose();
 
             if (estadosCargasActivas.TryGetValue(boton, out var carga) &&
@@ -1614,6 +1681,73 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         AjustarAnchoDesplegable(combo);
     }
 
+    private void AgregarVozRecordadaInicial(
+        TtsProvider proveedor, string? clave, string? voz)
+    {
+        var claveVoz = AppConfig.CrearClaveVozCloud(proveedor, clave);
+        if (claveVoz is null || vocesCloudPorClave.ContainsKey(claveVoz))
+            return;
+        var vozId = NormalizarTexto(voz);
+        if (vozId.Length == 0)
+            return;
+        vocesCloudPorClave[claveVoz] = vozId;
+    }
+
+    private string ObtenerVozGuardadaCloud(TtsProvider proveedor) => proveedor switch
+    {
+        TtsProvider.FishAudio => NormalizarTexto(config.FishAudioVoiceId),
+        TtsProvider.ElevenLabs => NormalizarTexto(config.ElevenLabsVoiceId),
+        TtsProvider.TtsMonster => NormalizarTexto(config.TtsMonsterVoiceId),
+        _ => ""
+    };
+
+    private void SeleccionarVozCloud(ComboBox combo, string? id)
+    {
+        var vozId = NormalizarTexto(id);
+        if (vozId.Length == 0)
+        {
+            combo.SelectedIndex = -1;
+            AjustarAnchoDesplegable(combo);
+            return;
+        }
+
+        var item = combo.Items.OfType<CloudTtsVoiceOption>().FirstOrDefault(
+            opcion => string.Equals(
+                NormalizarTexto(opcion.Id),
+                vozId,
+                StringComparison.OrdinalIgnoreCase));
+        if (item is null)
+        {
+            item = new CloudTtsVoiceOption(vozId, $"{vozId} (guardada)");
+            combo.Items.Add(item);
+        }
+        combo.SelectedItem = item;
+        AjustarAnchoDesplegable(combo);
+    }
+
+    private void ManejarCambioClaveCloud(
+        TtsProvider proveedor,
+        CampoTexto campoClave,
+        ComboBox comboVoz,
+        Button botonCargarVoces)
+    {
+        if (restaurandoControles || asignandoClavesPorCodigo)
+            return;
+
+        CancelarCargaBoton(botonCargarVoces);
+
+        var clave = NormalizarTexto(campoClave.Text);
+        if (clave.Length == 0)
+            return;
+
+        var recordada = AppConfig.ConsultarVozCloud(
+            vocesCloudPorClave, proveedor, clave);
+        var voz = !string.IsNullOrWhiteSpace(recordada)
+            ? recordada
+            : ObtenerVozGuardadaCloud(proveedor);
+        SeleccionarVozCloud(comboVoz, voz);
+    }
+
     private void PoblarModelosFish(ComboBox combo, string? modeloGuardado)
     {
         var modelos = new List<CloudTtsModelOption>
@@ -1890,6 +2024,11 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         string eventoError)
     {
         var clave = campoClave.Text.Trim();
+        var huella = AppConfig.HuellaClaveVozCloud(proveedor, clave);
+        bool CoincideClave() => string.Equals(
+            AppConfig.HuellaClaveVozCloud(proveedor, campoClave.Text),
+            huella,
+            StringComparison.Ordinal);
         return EjecutarCargaAsync(
             boton,
             estadoCarga,
@@ -1905,7 +2044,8 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
                 (id, nombre) => new CloudTtsVoiceOption(id, nombre)),
             voces => voces.Count > 0
                 ? $"{voces.Count} voces cargadas."
-                : "No se encontraron voces en español.");
+                : "No se encontraron voces en español.",
+            CoincideClave);
     }
 
     private Task CargarModelosCloudAsync(
@@ -3416,6 +3556,15 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
                 new List<TtsProvider>(respaldoProveedoresSeleccionados);
         }
 
+        var candidatoVoces = AppConfig.CopiarVocesCloudPorClave(vocesCloudPorClave);
+        AppConfig.RegistrarVozCloud(
+            candidatoVoces, TtsProvider.FishAudio, secret.FishAudioApiKey, config.FishAudioVoiceId);
+        AppConfig.RegistrarVozCloud(
+            candidatoVoces, TtsProvider.ElevenLabs, secret.ElevenLabsApiKey, config.ElevenLabsVoiceId);
+        AppConfig.RegistrarVozCloud(
+            candidatoVoces, TtsProvider.TtsMonster, secret.TtsMonsterApiKey, config.TtsMonsterVoiceId);
+        config.VocesCloudPorClave = candidatoVoces;
+
         var intentoGuardarSecret = false;
         try
         {
@@ -3460,6 +3609,8 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
             config.ElevenLabsSpeed = elevenLabsSpeedAnterior;
             config.ElevenLabsSpeakerBoost = elevenLabsSpeakerBoostAnterior;
             config.TtsMonsterVoiceId = ttsMonsterVoiceAnterior;
+            config.VocesCloudPorClave =
+                AppConfig.CopiarVocesCloudPorClave(vocesCloudPorClave);
             config.TtsFallbackEnabled = respaldoActivoAnterior;
             config.TtsFallbackProviders =
                 new List<TtsProvider>(respaldoProveedoresAnteriores);
@@ -3489,12 +3640,21 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
             return false;
         }
 
-        awsAccessKeyId.Text = secret.AccessKeyId;
-        awsSecretAccessKey.Text = secret.SecretAccessKey;
-        fishClaveApi.Text = secret.FishAudioApiKey;
-        elevenLabsClaveApi.Text = secret.ElevenLabsApiKey;
-        ttsMonsterClaveApi.Text = secret.TtsMonsterApiKey;
-        aiSttApiKey.Text = secret.AiSttApiKey;
+        vocesCloudPorClave = AppConfig.CopiarVocesCloudPorClave(candidatoVoces);
+        asignandoClavesPorCodigo = true;
+        try
+        {
+            awsAccessKeyId.Text = secret.AccessKeyId;
+            awsSecretAccessKey.Text = secret.SecretAccessKey;
+            fishClaveApi.Text = secret.FishAudioApiKey;
+            elevenLabsClaveApi.Text = secret.ElevenLabsApiKey;
+            ttsMonsterClaveApi.Text = secret.TtsMonsterApiKey;
+            aiSttApiKey.Text = secret.AiSttApiKey;
+        }
+        finally
+        {
+            asignandoClavesPorCodigo = false;
+        }
         aiSttBaseUrl.Text = config.AiSttBaseUrl;
         aiSttModel.Text = config.AiSttModel;
         aiSttLanguage.Text = config.AiSttLanguage;
