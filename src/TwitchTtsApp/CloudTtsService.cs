@@ -57,7 +57,7 @@ public sealed class CloudTtsService
     private readonly TtsUsageTracker? usageTracker;
     private readonly AppLogger? logger;
     private readonly HttpClient httpClient;
-    private readonly ConcurrentDictionary<TtsProvider, IReadOnlySet<string>> spanishVoiceIds = new();
+    private readonly ConcurrentDictionary<TtsProvider, (string ClaveHash, IReadOnlySet<string> Ids)> spanishVoiceIds = new();
 
     public CloudTtsService(
         AppConfig config,
@@ -77,16 +77,24 @@ public sealed class CloudTtsService
         TtsProvider provider,
         CancellationToken cancellationToken)
     {
+        var apiKey = provider switch
+        {
+            TtsProvider.FishAudio => RequireApiKey(secret.FishAudioApiKey, "Fish Audio"),
+            TtsProvider.ElevenLabs => RequireApiKey(secret.ElevenLabsApiKey, "ElevenLabs"),
+            TtsProvider.TtsMonster => RequireApiKey(secret.TtsMonsterApiKey, "TTS.Monster"),
+            _ => throw new ArgumentOutOfRangeException(nameof(provider))
+        };
+        var claveHash = HuellaClave(apiKey);
         var voices = await (provider switch
         {
-            TtsProvider.FishAudio => GetFishAudioVoicesAsync(cancellationToken),
-            TtsProvider.ElevenLabs => GetElevenLabsVoicesAsync(cancellationToken),
-            TtsProvider.TtsMonster => GetTtsMonsterVoicesAsync(cancellationToken),
+            TtsProvider.FishAudio => GetFishAudioVoicesAsync(apiKey, cancellationToken),
+            TtsProvider.ElevenLabs => GetElevenLabsVoicesAsync(apiKey, cancellationToken),
+            TtsProvider.TtsMonster => GetTtsMonsterVoicesAsync(apiKey, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(provider))
         });
-        spanishVoiceIds[provider] = new HashSet<string>(
+        spanishVoiceIds[provider] = (claveHash, new HashSet<string>(
             voices.Select(voice => voice.Id),
-            StringComparer.OrdinalIgnoreCase);
+            StringComparer.OrdinalIgnoreCase));
         return voices;
     }
 
@@ -145,14 +153,29 @@ public sealed class CloudTtsService
         string voiceId,
         CancellationToken cancellationToken)
     {
-        if (!spanishVoiceIds.TryGetValue(provider, out var voices))
+        var claveActual = ObtenerClaveApi(provider);
+        var claveHash = HuellaClave(claveActual);
+        if (!spanishVoiceIds.TryGetValue(provider, out var entrada) ||
+            !string.Equals(entrada.ClaveHash, claveHash, StringComparison.Ordinal))
         {
             await GetVoicesAsync(provider, cancellationToken);
-            spanishVoiceIds.TryGetValue(provider, out voices);
+            spanishVoiceIds.TryGetValue(provider, out entrada);
         }
 
-        return voices?.Contains(voiceId) == true;
+        return entrada.Ids?.Contains(voiceId) == true;
     }
+
+    private string ObtenerClaveApi(TtsProvider provider) =>
+        provider switch
+        {
+            TtsProvider.FishAudio => secret.FishAudioApiKey,
+            TtsProvider.ElevenLabs => secret.ElevenLabsApiKey,
+            TtsProvider.TtsMonster => secret.TtsMonsterApiKey,
+            _ => ""
+        };
+
+    private static string HuellaClave(string? clave) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(clave ?? "")));
 
     private string GetConfiguredVoiceId(TtsProvider provider) =>
         provider switch
@@ -173,9 +196,9 @@ public sealed class CloudTtsService
         };
 
     private async Task<IReadOnlyList<CloudTtsVoiceOption>> GetFishAudioVoicesAsync(
+        string apiKey,
         CancellationToken cancellationToken)
     {
-        var apiKey = RequireApiKey(secret.FishAudioApiKey, "Fish Audio");
         var voices = new Dictionary<string, CloudTtsVoiceOption>(
             StringComparer.OrdinalIgnoreCase);
         var sw = Stopwatch.StartNew();
@@ -246,9 +269,9 @@ public sealed class CloudTtsService
     }
 
     private async Task<IReadOnlyList<CloudTtsVoiceOption>> GetElevenLabsVoicesAsync(
+        string apiKey,
         CancellationToken cancellationToken)
     {
-        var apiKey = RequireApiKey(secret.ElevenLabsApiKey, "ElevenLabs");
         var voices = new Dictionary<string, CloudTtsVoiceOption>(
             StringComparer.OrdinalIgnoreCase);
         string? nextPageToken = null;
@@ -426,9 +449,9 @@ public sealed class CloudTtsService
     }
 
     private async Task<IReadOnlyList<CloudTtsVoiceOption>> GetTtsMonsterVoicesAsync(
+        string apiKey,
         CancellationToken cancellationToken)
     {
-        var apiKey = RequireApiKey(secret.TtsMonsterApiKey, "TTS.Monster");
         using var request = new HttpRequestMessage(
             HttpMethod.Post, $"{TtsMonsterApi}/voices");
         request.Headers.TryAddWithoutValidation("Authorization", apiKey);
