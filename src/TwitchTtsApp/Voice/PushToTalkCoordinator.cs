@@ -8,6 +8,7 @@ public interface IPushToTalkKeyListener : IDisposable
     bool IsInstalled { get; }
     event Action? KeyPressed;
     event Action? KeyReleased;
+    event Action? KeyCancelled;
     void Install();
     void Uninstall();
 }
@@ -28,6 +29,7 @@ public interface IPushToTalkRecorder : IDisposable
     void SetInputDevice(string? deviceName);
     void Start();
     void Stop();
+    void Discard();
 }
 
 public sealed record PushToTalkConfiguration(
@@ -452,6 +454,7 @@ public sealed class PushToTalkCoordinator : IDisposable
             candidate = listenerFactory(targetKey);
             candidate.KeyPressed += HandleListenerKeyPressed;
             candidate.KeyReleased += HandleListenerKeyReleased;
+            candidate.KeyCancelled += HandleListenerKeyCancelled;
             try
             {
                 candidate.Install();
@@ -597,6 +600,27 @@ public sealed class PushToTalkCoordinator : IDisposable
         }
     }
 
+    private void HandleListenerKeyCancelled()
+    {
+        IPushToTalkRecorder? currentRecorder;
+        lock (gate)
+        {
+            if (disposed)
+                return;
+            currentRecorder = recorder;
+        }
+        if (currentRecorder is null)
+            return;
+        try
+        {
+            currentRecorder.Discard();
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+        }
+    }
+
     private void HandleRecordingStarted()
     {
         if (IsDisposed())
@@ -645,6 +669,7 @@ public sealed class PushToTalkCoordinator : IDisposable
     {
         currentListener.KeyPressed -= HandleListenerKeyPressed;
         currentListener.KeyReleased -= HandleListenerKeyReleased;
+        currentListener.KeyCancelled -= HandleListenerKeyCancelled;
     }
 
     private void DisposeListener(IPushToTalkKeyListener currentListener)
@@ -713,6 +738,12 @@ internal sealed class GlobalKeyListenerAdapter : IPushToTalkKeyListener
         remove => inner.KeyReleased -= value;
     }
 
+    public event Action? KeyCancelled
+    {
+        add => inner.KeyCancelled += value;
+        remove => inner.KeyCancelled -= value;
+    }
+
     public void Install() => inner.Install();
     public void Uninstall() => inner.Uninstall();
     public void Dispose() => inner.Dispose();
@@ -770,5 +801,6 @@ internal sealed class PushToTalkRecorderAdapter : IPushToTalkRecorder
     public void SetInputDevice(string? deviceName) => inner.SetInputDevice(deviceName);
     public void Start() => inner.Start();
     public void Stop() => inner.Stop();
+    public void Discard() => inner.Discard();
     public void Dispose() => inner.Dispose();
 }

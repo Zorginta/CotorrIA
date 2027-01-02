@@ -529,6 +529,7 @@ public sealed class PushToTalkRecorder : IDisposable
     private long startedTimestamp;
     private double pendingDuration;
     private bool pendingTooShort;
+    private bool pendingDiscard;
     private Exception? writeError;
     private bool disposed;
 
@@ -612,6 +613,7 @@ public sealed class PushToTalkRecorder : IDisposable
             state = RecorderState.Recording;
             pendingDuration = 0;
             pendingTooShort = false;
+            pendingDiscard = false;
             writeError = null;
             currentPath = Path.Combine(
                 tempDirectory,
@@ -653,15 +655,20 @@ public sealed class PushToTalkRecorder : IDisposable
 
     public void Stop()
     {
-        RequestStop(autoStop: false);
+        RequestStop(autoStop: false, discard: false);
+    }
+
+    public void Discard()
+    {
+        RequestStop(autoStop: false, discard: true);
     }
 
     private void HandleMaxDuration(object? state)
     {
-        RequestStop(autoStop: true);
+        RequestStop(autoStop: true, discard: false);
     }
 
-    private void RequestStop(bool autoStop)
+    private void RequestStop(bool autoStop, bool discard)
     {
         IMicrophoneCapture? activeCapture;
         double duration;
@@ -676,7 +683,8 @@ public sealed class PushToTalkRecorder : IDisposable
             if (autoStop && duration > MaxDurationSeconds)
                 duration = MaxDurationSeconds;
             pendingDuration = duration;
-            pendingTooShort = !autoStop && duration < MinDurationSeconds;
+            pendingTooShort = !autoStop && !discard && duration < MinDurationSeconds;
+            pendingDiscard = discard;
             activeCapture = capture;
         }
 
@@ -706,6 +714,7 @@ public sealed class PushToTalkRecorder : IDisposable
             path = currentPath;
             currentPath = null;
             state = RecorderState.Idle;
+            pendingDiscard = false;
             writeError = null;
         }
         if (path is not null)
@@ -758,7 +767,7 @@ public sealed class PushToTalkRecorder : IDisposable
                     error = $"Micrófono: falló la grabación ({e.Error.Message})";
                 else if (writeError is not null)
                     error = $"Micrófono: no se pudo guardar el audio ({writeError.Message})";
-                else if (pendingTooShort)
+                else if (pendingTooShort || pendingDiscard)
                     discarded = true;
             }
 
@@ -781,6 +790,7 @@ public sealed class PushToTalkRecorder : IDisposable
             currentPath = null;
             var deleteFile = error is not null || discarded;
             state = RecorderState.Idle;
+            pendingDiscard = false;
             writeError = null;
 
             if (deleteFile && path is not null)
@@ -828,6 +838,7 @@ public sealed class PushToTalkRecorder : IDisposable
         var path = currentPath;
         currentPath = null;
         state = RecorderState.Idle;
+        pendingDiscard = false;
         writeError = null;
         if (path is not null)
             TryDelete(path);

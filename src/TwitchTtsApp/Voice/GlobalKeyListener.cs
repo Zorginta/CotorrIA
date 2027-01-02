@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using TwitchTtsApp.Logging;
@@ -321,12 +322,17 @@ public sealed class GlobalKeyListener : IDisposable
     private enum KeyEvent
     {
         Press,
-        Release
+        Release,
+        Cancel
     }
 
     private static readonly TimeSpan ConsumerShutdownTimeout = TimeSpan.FromSeconds(2);
 
     private const string PttErrorEvent = "PTT_FALLO";
+    private const int AltGrCancelWindowMs = 300;
+    private const int VkControl = 0x11;
+    private const int VkLeftControl = 0xA2;
+    private const int VkRightAlt = 0xA5;
 
     private readonly object gate = new();
     private readonly IKeyboardHookBackend backend;
@@ -335,7 +341,9 @@ public sealed class GlobalKeyListener : IDisposable
     private Channel<KeyEvent>? eventChannel;
     private CancellationTokenSource? consumerCts;
     private Task? consumerTask;
+    private long altGrPressedTimestamp;
     private bool keyDown;
+    private bool keyCancelled;
     private bool installed;
     private bool disposed;
 
@@ -354,6 +362,7 @@ public sealed class GlobalKeyListener : IDisposable
 
     public event Action? KeyPressed;
     public event Action? KeyReleased;
+    public event Action? KeyCancelled;
 
     public string KeyName { get; }
     public int VirtualKey => virtualKey;
@@ -377,7 +386,9 @@ public sealed class GlobalKeyListener : IDisposable
             eventChannel = channel;
             consumerCts = cts;
             consumerTask = Task.Run(() => ConsumeEventsAsync(channel.Reader, cts.Token));
+            altGrPressedTimestamp = 0;
             keyDown = false;
+            keyCancelled = false;
             installed = true;
         }
 
@@ -393,7 +404,9 @@ public sealed class GlobalKeyListener : IDisposable
             lock (gate)
             {
                 installed = false;
+                altGrPressedTimestamp = 0;
                 keyDown = false;
+                keyCancelled = false;
                 channel = eventChannel;
                 eventChannel = null;
                 cts = consumerCts;
@@ -416,7 +429,9 @@ public sealed class GlobalKeyListener : IDisposable
             if (!installed)
                 return;
             installed = false;
+            altGrPressedTimestamp = 0;
             keyDown = false;
+            keyCancelled = false;
             channel = eventChannel;
             eventChannel = null;
             cts = consumerCts;
@@ -448,7 +463,9 @@ public sealed class GlobalKeyListener : IDisposable
             disposed = true;
             wasInstalled = installed;
             installed = false;
+            altGrPressedTimestamp = 0;
             keyDown = false;
+            keyCancelled = false;
             channel = eventChannel;
             eventChannel = null;
             cts = consumerCts;
@@ -479,14 +496,35 @@ public sealed class GlobalKeyListener : IDisposable
 
     private void HandleKeyDown(int virtualKeyCode)
     {
-        if (virtualKeyCode != virtualKey)
-            return;
         lock (gate)
         {
-            if (!installed || disposed || keyDown)
+            if (!installed || disposed)
                 return;
-            keyDown = true;
-            eventChannel?.Writer.TryWrite(KeyEvent.Press);
+
+            if (virtualKeyCode == virtualKey)
+            {
+                if (keyDown)
+                    return;
+                keyDown = true;
+                keyCancelled = false;
+                altGrPressedTimestamp = virtualKey == VkRightAlt
+                    ? Stopwatch.GetTimestamp()
+                    : 0;
+                eventChannel?.Writer.TryWrite(KeyEvent.Press);
+                return;
+            }
+
+            if (virtualKey == VkRightAlt &&
+                keyDown &&
+                !keyCancelled &&
+                virtualKeyCode != VkLeftControl &&
+                virtualKeyCode != VkControl &&
+                Stopwatch.GetElapsedTime(altGrPressedTimestamp).TotalMilliseconds
+                    <= AltGrCancelWindowMs)
+            {
+                keyCancelled = true;
+                eventChannel?.Writer.TryWrite(KeyEvent.Cancel);
+            }
         }
     }
 
@@ -499,7 +537,11 @@ public sealed class GlobalKeyListener : IDisposable
             if (!installed || disposed || !keyDown)
                 return;
             keyDown = false;
-            eventChannel?.Writer.TryWrite(KeyEvent.Release);
+            var wasCancelled = keyCancelled;
+            keyCancelled = false;
+            altGrPressedTimestamp = 0;
+            if (!wasCancelled)
+                eventChannel?.Writer.TryWrite(KeyEvent.Release);
         }
     }
 
@@ -515,6 +557,8 @@ public sealed class GlobalKeyListener : IDisposable
                     {
                         if (keyEvent == KeyEvent.Press)
                             KeyPressed?.Invoke();
+                        else if (keyEvent == KeyEvent.Cancel)
+                            KeyCancelled?.Invoke();
                         else
                             KeyReleased?.Invoke();
                     }
