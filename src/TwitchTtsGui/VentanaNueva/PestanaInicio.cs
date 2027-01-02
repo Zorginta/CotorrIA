@@ -211,29 +211,22 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
             columna.AgregarSuelto(labelEspera);
             labelEspera.Anchor = AnchorStyles.Left | AnchorStyles.Right;
 
-            var filaBotones = new TableLayoutPanel
+            var filaBotones = new FlowLayoutPanel
             {
                 AutoSize = false,
-                Height = Escalar(32),
-                ColumnCount = 3,
-                RowCount = 1,
+                Height = Escalar(40),
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
                 Margin = new Padding(0, 0, 0, Escalar(4)),
                 Padding = Padding.Empty,
                 BackColor = UiColors.Background,
                 Anchor = AnchorStyles.Left | AnchorStyles.Right
             };
-            filaBotones.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
-            filaBotones.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
-            filaBotones.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34f));
-            filaBotones.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
             Button CrearBotonCola(string texto, Padding margen)
             {
                 var boton = BotonesNuevos.Crear(texto);
-                boton.AutoSize = false;
-                boton.Height = Escalar(32);
                 boton.Margin = margen;
-                boton.Anchor = AnchorStyles.Left | AnchorStyles.Right;
                 return boton;
             }
 
@@ -244,12 +237,11 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
             var botonLimpiar = CrearBotonCola(
                 "Limpiar cola y cooldowns", Padding.Empty);
 
-            filaBotones.Controls.Add(botonSaltar, 0, 0);
-            filaBotones.Controls.Add(botonPausaLocal, 1, 0);
-            filaBotones.Controls.Add(botonLimpiar, 2, 0);
+            filaBotones.Controls.Add(botonSaltar);
+            filaBotones.Controls.Add(botonPausaLocal);
+            filaBotones.Controls.Add(botonLimpiar);
 
             columna.AgregarSuelto(filaBotones);
-            filaBotones.Anchor = AnchorStyles.Left | AnchorStyles.Right;
 
             colaSonando = labelSonando;
             colaEspera = labelEspera;
@@ -481,10 +473,14 @@ internal sealed class PestanaInicio : UserControl, IPestanaConCambios
         }
 
         var textoBoton = pausada ? "Reanudar" : "Pausar";
+        var cambioBoton = false;
         if (!string.Equals(boton.Text, textoBoton, StringComparison.Ordinal))
+        {
             boton.Text = textoBoton;
+            cambioBoton = true;
+        }
 
-        if (cambioLabel && !columna.IsDisposed)
+        if ((cambioLabel || cambioBoton) && !columna.IsDisposed)
             columna.Recalcular();
     }
 

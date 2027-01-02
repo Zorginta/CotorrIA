@@ -84,9 +84,7 @@ internal sealed class SeccionTwitch : UserControl
 
         botonConexion = BotonesNuevos.Crear("Conectar Twitch");
         botonConexion.Name = "conectarTwitch";
-        botonConexion.AutoSize = false;
-        botonConexion.Height = Escalar(32);
-        botonConexion.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        botonConexion.Anchor = AnchorStyles.Left;
         botonConexion.Margin = new Padding(0, 0, 0, Escalar(8));
         botonConexion.Click += async (_, _) => await AlternarConexionAsync();
 
@@ -105,9 +103,7 @@ internal sealed class SeccionTwitch : UserControl
 
         guardarTwitch = BotonesNuevos.Crear("Guardar y reconectar");
         guardarTwitch.Name = "guardarTwitch";
-        guardarTwitch.AutoSize = false;
-        guardarTwitch.Height = Escalar(32);
-        guardarTwitch.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        guardarTwitch.Anchor = AnchorStyles.Left;
         guardarTwitch.Margin = new Padding(0, Escalar(4), 0, Escalar(8));
         guardarTwitch.Click += async (_, _) => await GuardarYReconectarAsync();
 
@@ -154,11 +150,9 @@ internal sealed class SeccionTwitch : UserControl
         AgregarAyuda("Nombre del canal de Twitch cuyo chat se va a leer.");
 
         columna.AgregarSuelto(guardarTwitch);
-        guardarTwitch.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         columna.AgregarSuelto(estadoAccion);
 
         estadoConexion.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        botonConexion.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         estadoAccion.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         Controls.Add(columna);
         columna.FinalizarConstruccion();
@@ -598,13 +592,19 @@ internal sealed class SeccionTwitch : UserControl
         var conectado = estado.Chat == EstadoChatTwitch.Conectado;
         var vinculado = estado.Vinculado || conectado;
 
-        botonConexion.Text = conectando
+        var textoBotonConexion = conectando
             ? "Conectando Twitch..."
             : desconectando
                 ? "Desconectando Twitch..."
                 : vinculado
                     ? "Desconectar Twitch"
                     : "Conectar Twitch";
+        if (!string.Equals(botonConexion.Text, textoBotonConexion, StringComparison.Ordinal))
+        {
+            botonConexion.Text = textoBotonConexion;
+            if (!columna.IsDisposed)
+                columna.Recalcular();
+        }
         var esPrimario = !vinculado || conectado;
         botonConexion.Tag = conectado
             ? "connected"

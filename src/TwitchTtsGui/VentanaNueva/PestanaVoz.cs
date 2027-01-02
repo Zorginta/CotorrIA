@@ -357,18 +357,14 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         salidaAudio.DisplayMember = nameof(AudioOutputDeviceOption.DisplayName);
         salidaAudio.ValueMember = nameof(AudioOutputDeviceOption.DeviceNumber);
         actualizarSalidaAudio.Name = "actualizarSalidaVoz";
-        actualizarSalidaAudio.AutoSize = false;
-        actualizarSalidaAudio.Height = Escalar(32);
-        actualizarSalidaAudio.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        actualizarSalidaAudio.Anchor = AnchorStyles.Left;
         actualizarSalidaAudio.Margin = new Padding(0, 2, 8, Escalar(6));
         actualizarSalidaAudio.Click += (_, _) => CargarSalidasAudio();
 
         ConfigurarCombo(microfonoPtt, "microfonoPttVoz");
         microfonoPtt.DisplayMember = nameof(MicrophoneOption.DisplayName);
         actualizarMicrofono.Name = "actualizarMicrofonoVoz";
-        actualizarMicrofono.AutoSize = false;
-        actualizarMicrofono.Height = Escalar(32);
-        actualizarMicrofono.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        actualizarMicrofono.Anchor = AnchorStyles.Left;
         actualizarMicrofono.Click += (_, _) => CargarMicrofonos();
 
         pttActivo.Name = "activarPushToTalkVoz";
