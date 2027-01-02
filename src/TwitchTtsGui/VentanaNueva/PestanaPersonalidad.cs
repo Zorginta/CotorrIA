@@ -30,7 +30,7 @@ internal sealed class PestanaPersonalidad : UserControl, IPestanaConCambios
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 8,
+            RowCount = 9,
             Padding = new Padding(16),
             BackColor = UiColors.Background
         };
@@ -41,8 +41,10 @@ internal sealed class PestanaPersonalidad : UserControl, IPestanaConCambios
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var estilos = new EstilosAjustes(this);
 
         layout.Controls.Add(CrearTitulo("Personalidad"), 0, 0);
         layout.Controls.Add(CrearAyuda("Se envía en cada pedido a la IA. Podés editarla o dejarla vacía."), 0, 1);
@@ -56,14 +58,15 @@ internal sealed class PestanaPersonalidad : UserControl, IPestanaConCambios
         restore.Click += (_, _) => personalidad.Text = AppConfig.DefaultAiPersonality;
         layout.Controls.Add(restore, 0, 3);
 
-        layout.Controls.Add(CrearTitulo("Notas por usuario"), 0, 4);
+        layout.Controls.Add(estilos.CrearSeparador(), 0, 4);
+        layout.Controls.Add(CrearTitulo("Notas por usuario"), 0, 5);
         layout.Controls.Add(CrearAyuda(
             "Una línea por usuario: nombre: nota. Ej: usuario_ejemplo: espectador habitual, " +
-            "participa seguido en el chat. Evitá datos personales sensibles."), 0, 5);
+            "participa seguido en el chat. Evitá datos personales sensibles."), 0, 6);
 
         ConfigurarTextBox(notas, "notas");
         notas.Text = config.AiUserNotes;
-        layout.Controls.Add(notas, 0, 6);
+        layout.Controls.Add(notas, 0, 7);
 
         personalidadGuardada = personalidad.Text;
         notasGuardadas = notas.Text;
@@ -96,7 +99,7 @@ internal sealed class PestanaPersonalidad : UserControl, IPestanaConCambios
 
         bottom.Controls.Add(save, 0, 0);
         bottom.Controls.Add(estado, 1, 0);
-        layout.Controls.Add(bottom, 0, 7);
+        layout.Controls.Add(bottom, 0, 8);
 
         var aplicandoAlineacion = false;
         void AjustarAnchoColumna()
@@ -132,12 +135,14 @@ internal sealed class PestanaPersonalidad : UserControl, IPestanaConCambios
         AjustarAnchoColumna();
     }
 
-    private static Label CrearTitulo(string texto) => new()
+    private Label CrearTitulo(string texto) => new()
     {
         Text = texto,
         AutoSize = true,
-        ForeColor = UiColors.Accent,
-        Margin = new Padding(0, 0, 0, 2)
+        Font = new Font(Font, FontStyle.Bold),
+        ForeColor = UiColors.Text,
+        BackColor = Color.Transparent,
+        Margin = new Padding(0, LogicalToDeviceUnits(2), 0, LogicalToDeviceUnits(6))
     };
 
     private static Label CrearAyuda(string texto) => new()

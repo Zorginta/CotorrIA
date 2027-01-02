@@ -43,7 +43,7 @@ internal sealed class PestanaMemoria : UserControl, IPestanaConCambios
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 9,
+            RowCount = 10,
             Padding = new Padding(16),
             BackColor = UiColors.Background
         };
@@ -57,6 +57,8 @@ internal sealed class PestanaMemoria : UserControl, IPestanaConCambios
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var estilos = new EstilosAjustes(this);
 
         layout.Controls.Add(CrearTitulo("Historial de respuestas"), 0, 0);
         layout.Controls.Add(CrearAyuda(
@@ -103,11 +105,12 @@ internal sealed class PestanaMemoria : UserControl, IPestanaConCambios
         historialTexto.HandleCreated += (_, _) => RefrescarHistorial();
         layout.Controls.Add(historialTexto, 0, 3);
 
-        layout.Controls.Add(CrearTitulo("Memoria de la IA"), 0, 4);
+        layout.Controls.Add(estilos.CrearSeparador(), 0, 4);
+        layout.Controls.Add(CrearTitulo("Memoria de la IA"), 0, 5);
         layout.Controls.Add(CrearAyuda(
             "Últimos intercambios que la IA recuerda por usuario (hasta 10 por usuario). " +
             "Borrar la memoria hace que la IA deje de recordar conversaciones anteriores; " +
-            "no borra el historial."), 0, 5);
+            "no borra el historial."), 0, 6);
 
         var borrarMemoria = BotonesNuevos.Crear("Borrar memoria");
         borrarMemoria.Name = "borrarMemoria";
@@ -122,7 +125,7 @@ internal sealed class PestanaMemoria : UserControl, IPestanaConCambios
             if (confirm == DialogResult.Yes)
                 memoria.Clear();
         };
-        layout.Controls.Add(borrarMemoria, 0, 6);
+        layout.Controls.Add(borrarMemoria, 0, 7);
 
         var fieldLabel = new Label
         {
@@ -131,7 +134,7 @@ internal sealed class PestanaMemoria : UserControl, IPestanaConCambios
             ForeColor = UiColors.Text,
             Margin = new Padding(0, 6, 0, 4)
         };
-        layout.Controls.Add(fieldLabel, 0, 7);
+        layout.Controls.Add(fieldLabel, 0, 8);
 
         var saveRow = new TableLayoutPanel
         {
@@ -176,7 +179,7 @@ internal sealed class PestanaMemoria : UserControl, IPestanaConCambios
         saveRow.Controls.Add(intercambios, 0, 0);
         saveRow.Controls.Add(guardar, 1, 0);
         saveRow.Controls.Add(estado, 2, 0);
-        layout.Controls.Add(saveRow, 0, 8);
+        layout.Controls.Add(saveRow, 0, 9);
 
         var aplicandoAlineacion = false;
         void AjustarAnchoColumna()
@@ -250,12 +253,14 @@ internal sealed class PestanaMemoria : UserControl, IPestanaConCambios
         base.Dispose(disposing);
     }
 
-    private static Label CrearTitulo(string texto) => new()
+    private Label CrearTitulo(string texto) => new()
     {
         Text = texto,
         AutoSize = true,
-        ForeColor = UiColors.Accent,
-        Margin = new Padding(0, 0, 0, 2)
+        Font = new Font(Font, FontStyle.Bold),
+        ForeColor = UiColors.Text,
+        BackColor = Color.Transparent,
+        Margin = new Padding(0, LogicalToDeviceUnits(2), 0, LogicalToDeviceUnits(6))
     };
 
     private static Label CrearAyuda(string texto) => new()
