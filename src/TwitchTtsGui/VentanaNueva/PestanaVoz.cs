@@ -224,6 +224,7 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
     private bool actualizandoAltoProveedor;
     private bool asignandoClavesPorCodigo;
     private Dictionary<string, string> vocesCloudPorClave = new(StringComparer.Ordinal);
+    private Dictionary<string, string> nombresVocesCloudPorClave = new(StringComparer.Ordinal);
     private EstadoControlesVoz estadoGuardado = new();
 
     public PestanaVoz(
@@ -252,6 +253,8 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         this.guardarConfig = guardarConfig ?? config.Save;
         this.guardarSecret = guardarSecret ?? SecretProtector.Save;
         vocesCloudPorClave = AppConfig.CopiarVocesCloudPorClave(config.VocesCloudPorClave);
+        nombresVocesCloudPorClave = AppConfig.CopiarNombresVocesCloudPorClave(
+            config.NombresVocesCloudPorClave);
         AgregarVozRecordadaInicial(
             TtsProvider.FishAudio, secret.FishAudioApiKey, config.FishAudioVoiceId);
         AgregarVozRecordadaInicial(
@@ -707,7 +710,8 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         ConfigurarCombo(fishVoz, "fishVoz");
         fishVoz.DisplayMember = nameof(CloudTtsVoiceOption.DisplayName);
         fishVoz.ValueMember = nameof(CloudTtsVoiceOption.Id);
-        PoblarVozCloud(fishVoz, config.FishAudioVoiceId);
+        PoblarVozCloud(
+            TtsProvider.FishAudio, secret.FishAudioApiKey, fishVoz, config.FishAudioVoiceId);
 
         ConfigurarCombo(fishModelo, "fishModelo");
         fishModelo.DisplayMember = nameof(CloudTtsModelOption.DisplayName);
@@ -720,7 +724,11 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         ConfigurarCombo(elevenLabsVoz, "elevenLabsVoz");
         elevenLabsVoz.DisplayMember = nameof(CloudTtsVoiceOption.DisplayName);
         elevenLabsVoz.ValueMember = nameof(CloudTtsVoiceOption.Id);
-        PoblarVozCloud(elevenLabsVoz, config.ElevenLabsVoiceId);
+        PoblarVozCloud(
+            TtsProvider.ElevenLabs,
+            secret.ElevenLabsApiKey,
+            elevenLabsVoz,
+            config.ElevenLabsVoiceId);
 
         ConfigurarCombo(elevenLabsModelo, "elevenLabsModelo");
         elevenLabsModelo.DisplayMember = nameof(CloudTtsModelOption.DisplayName);
@@ -750,7 +758,11 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         ConfigurarCombo(ttsMonsterVoz, "ttsMonsterVoz");
         ttsMonsterVoz.DisplayMember = nameof(CloudTtsVoiceOption.DisplayName);
         ttsMonsterVoz.ValueMember = nameof(CloudTtsVoiceOption.Id);
-        PoblarVozCloud(ttsMonsterVoz, config.TtsMonsterVoiceId);
+        PoblarVozCloud(
+            TtsProvider.TtsMonster,
+            secret.TtsMonsterApiKey,
+            ttsMonsterVoz,
+            config.TtsMonsterVoiceId);
 
         fishClaveApi.TextChanged += (_, _) => ManejarCambioClaveCloud(
             TtsProvider.FishAudio, fishClaveApi, fishVoz, fishCargarVoces);
@@ -1672,11 +1684,21 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         TemaNumeros.Aplicar(input);
     }
 
-    private void PoblarVozCloud(ComboBox combo, string? vozGuardada)
+    private void PoblarVozCloud(
+        TtsProvider proveedor,
+        string? clave,
+        ComboBox combo,
+        string? vozGuardada)
     {
         combo.Items.Clear();
-        if (!string.IsNullOrWhiteSpace(vozGuardada))
-            combo.Items.Add(new CloudTtsVoiceOption(vozGuardada, $"{vozGuardada} (guardada)"));
+        var vozId = NormalizarTexto(vozGuardada);
+        if (vozId.Length > 0)
+        {
+            var nombre = AppConfig.ConsultarNombreVozCloud(
+                vocesCloudPorClave, nombresVocesCloudPorClave, proveedor, clave, vozId);
+            combo.Items.Add(new CloudTtsVoiceOption(
+                vozId, nombre ?? $"{vozId} (guardada)"));
+        }
         combo.SelectedIndex = combo.Items.Count > 0 ? 0 : -1;
         AjustarAnchoDesplegable(combo);
     }
@@ -1701,7 +1723,29 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         _ => ""
     };
 
-    private void SeleccionarVozCloud(ComboBox combo, string? id)
+    private static string? ObtenerNombreVozSeleccionada(ComboBox combo, string? vozId)
+    {
+        var id = NormalizarTexto(vozId);
+        if (id.Length == 0)
+            return null;
+        var item = combo.SelectedItem as CloudTtsVoiceOption;
+        if (item is null ||
+            !string.Equals(
+                NormalizarTexto(item.Id),
+                id,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        return NormalizarTexto(item.Name);
+    }
+
+    private void SeleccionarVozCloud(
+        TtsProvider proveedor,
+        string? clave,
+        ComboBox combo,
+        string? id,
+        bool usarPlaceholderSinNombre = true)
     {
         var vozId = NormalizarTexto(id);
         if (vozId.Length == 0)
@@ -1711,6 +1755,9 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
             return;
         }
 
+        var nombre = AppConfig.ConsultarNombreVozCloud(
+            vocesCloudPorClave, nombresVocesCloudPorClave, proveedor, clave, vozId);
+        var texto = nombre ?? $"{vozId} (guardada)";
         var item = combo.Items.OfType<CloudTtsVoiceOption>().FirstOrDefault(
             opcion => string.Equals(
                 NormalizarTexto(opcion.Id),
@@ -1718,8 +1765,16 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
                 StringComparison.OrdinalIgnoreCase));
         if (item is null)
         {
-            item = new CloudTtsVoiceOption(vozId, $"{vozId} (guardada)");
+            item = new CloudTtsVoiceOption(vozId, texto);
             combo.Items.Add(item);
+        }
+        else if ((nombre is not null || usarPlaceholderSinNombre) &&
+                 !string.Equals(item.Name, texto, StringComparison.Ordinal))
+        {
+            var actualizado = new CloudTtsVoiceOption(item.Id, texto);
+            var indice = combo.Items.IndexOf(item);
+            combo.Items[indice] = actualizado;
+            item = actualizado;
         }
         combo.SelectedItem = item;
         AjustarAnchoDesplegable(combo);
@@ -1745,7 +1800,7 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         var voz = !string.IsNullOrWhiteSpace(recordada)
             ? recordada
             : ObtenerVozGuardadaCloud(proveedor);
-        SeleccionarVozCloud(comboVoz, voz);
+        SeleccionarVozCloud(proveedor, clave, comboVoz, voz);
     }
 
     private void PoblarModelosFish(ComboBox combo, string? modeloGuardado)
@@ -2971,29 +3026,9 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         actual.RespaldoActivo == guardado.RespaldoActivo &&
         string.Equals(actual.RespaldoProveedores, guardado.RespaldoProveedores, StringComparison.Ordinal);
 
-    private void RestaurarComboVoz(ComboBox combo, string id)
-    {
-        CloudTtsVoiceOption? item = null;
-        if (id.Length > 0)
-        {
-            item = combo.Items.OfType<CloudTtsVoiceOption>().FirstOrDefault(
-                opcion => string.Equals(
-                    NormalizarTexto(opcion.Id),
-                    id,
-                    StringComparison.OrdinalIgnoreCase));
-            if (item is null)
-            {
-                item = new CloudTtsVoiceOption(id, $"{id} (guardada)");
-                combo.Items.Add(item);
-            }
-        }
-
-        if (item is null)
-            combo.SelectedIndex = -1;
-        else
-            combo.SelectedItem = item;
-        AjustarAnchoDesplegable(combo);
-    }
+    private void RestaurarComboVoz(
+        TtsProvider proveedor, string? clave, ComboBox combo, string id) =>
+        SeleccionarVozCloud(proveedor, clave, combo, id, usarPlaceholderSinNombre: false);
 
     private void RestaurarComboModelo(ComboBox combo, string id)
     {
@@ -3245,12 +3280,17 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         AjustarAnchoDesplegable(windowsVoz);
 
         fishClaveApi.Text = guardado.FishClaveApi;
-        RestaurarComboVoz(fishVoz, guardado.FishVoz);
+        RestaurarComboVoz(
+            TtsProvider.FishAudio, guardado.FishClaveApi, fishVoz, guardado.FishVoz);
         RestaurarComboModelo(fishModelo, guardado.FishModelo);
         fishVelocidad.Value = Math.Clamp(guardado.FishVelocidad, 0.5m, 2m);
 
         elevenLabsClaveApi.Text = guardado.ElevenLabsClaveApi;
-        RestaurarComboVoz(elevenLabsVoz, guardado.ElevenLabsVoz);
+        RestaurarComboVoz(
+            TtsProvider.ElevenLabs,
+            guardado.ElevenLabsClaveApi,
+            elevenLabsVoz,
+            guardado.ElevenLabsVoz);
         RestaurarComboModelo(elevenLabsModelo, guardado.ElevenLabsModelo);
         elevenLabsEstabilidad.Value = Math.Clamp(guardado.ElevenLabsEstabilidad, 0m, 1m);
         elevenLabsSimilitud.Value = Math.Clamp(guardado.ElevenLabsSimilitud, 0m, 1m);
@@ -3259,7 +3299,11 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         elevenLabsRefuerzoVoz.Checked = guardado.ElevenLabsRefuerzo;
 
         ttsMonsterClaveApi.Text = guardado.TtsMonsterClaveApi;
-        RestaurarComboVoz(ttsMonsterVoz, guardado.TtsMonsterVoz);
+        RestaurarComboVoz(
+            TtsProvider.TtsMonster,
+            guardado.TtsMonsterClaveApi,
+            ttsMonsterVoz,
+            guardado.TtsMonsterVoz);
 
         RestaurarRespaldo(guardado.RespaldoProveedores);
         respaldoActivo.Checked = guardado.RespaldoActivo;
@@ -3557,13 +3601,37 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         }
 
         var candidatoVoces = AppConfig.CopiarVocesCloudPorClave(vocesCloudPorClave);
+        var candidatoNombres = AppConfig.CopiarNombresVocesCloudPorClave(
+            nombresVocesCloudPorClave);
         AppConfig.RegistrarVozCloud(
             candidatoVoces, TtsProvider.FishAudio, secret.FishAudioApiKey, config.FishAudioVoiceId);
         AppConfig.RegistrarVozCloud(
             candidatoVoces, TtsProvider.ElevenLabs, secret.ElevenLabsApiKey, config.ElevenLabsVoiceId);
         AppConfig.RegistrarVozCloud(
             candidatoVoces, TtsProvider.TtsMonster, secret.TtsMonsterApiKey, config.TtsMonsterVoiceId);
+        AppConfig.RegistrarNombreVozCloud(
+            candidatoNombres,
+            candidatoVoces,
+            TtsProvider.FishAudio,
+            secret.FishAudioApiKey,
+            config.FishAudioVoiceId,
+            ObtenerNombreVozSeleccionada(fishVoz, config.FishAudioVoiceId));
+        AppConfig.RegistrarNombreVozCloud(
+            candidatoNombres,
+            candidatoVoces,
+            TtsProvider.ElevenLabs,
+            secret.ElevenLabsApiKey,
+            config.ElevenLabsVoiceId,
+            ObtenerNombreVozSeleccionada(elevenLabsVoz, config.ElevenLabsVoiceId));
+        AppConfig.RegistrarNombreVozCloud(
+            candidatoNombres,
+            candidatoVoces,
+            TtsProvider.TtsMonster,
+            secret.TtsMonsterApiKey,
+            config.TtsMonsterVoiceId,
+            ObtenerNombreVozSeleccionada(ttsMonsterVoz, config.TtsMonsterVoiceId));
         config.VocesCloudPorClave = candidatoVoces;
+        config.NombresVocesCloudPorClave = candidatoNombres;
 
         var intentoGuardarSecret = false;
         try
@@ -3611,6 +3679,8 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
             config.TtsMonsterVoiceId = ttsMonsterVoiceAnterior;
             config.VocesCloudPorClave =
                 AppConfig.CopiarVocesCloudPorClave(vocesCloudPorClave);
+            config.NombresVocesCloudPorClave =
+                AppConfig.CopiarNombresVocesCloudPorClave(nombresVocesCloudPorClave);
             config.TtsFallbackEnabled = respaldoActivoAnterior;
             config.TtsFallbackProviders =
                 new List<TtsProvider>(respaldoProveedoresAnteriores);
@@ -3641,6 +3711,7 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         }
 
         vocesCloudPorClave = AppConfig.CopiarVocesCloudPorClave(candidatoVoces);
+        nombresVocesCloudPorClave = AppConfig.CopiarNombresVocesCloudPorClave(candidatoNombres);
         asignandoClavesPorCodigo = true;
         try
         {

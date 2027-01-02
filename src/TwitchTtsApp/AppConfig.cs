@@ -111,6 +111,12 @@ public sealed class AppConfig
         get => vocesCloudPorClave ??= new();
         set => vocesCloudPorClave = value ?? new();
     }
+    private Dictionary<string, string> nombresVocesCloudPorClave = new();
+    public Dictionary<string, string> NombresVocesCloudPorClave
+    {
+        get => nombresVocesCloudPorClave ??= new();
+        set => nombresVocesCloudPorClave = value ?? new();
+    }
     public bool TtsFallbackEnabled { get; set; }
     public List<TtsProvider> TtsFallbackProviders { get; set; } = [];
     public int VolumePercent { get; set; } = 80;
@@ -313,6 +319,84 @@ public sealed class AppConfig
             return null;
         var vozId = (voz ?? "").Trim();
         return vozId.Length > 0 ? vozId : null;
+    }
+
+    public static Dictionary<string, string> CopiarNombresVocesCloudPorClave(
+        IReadOnlyDictionary<string, string>? origen)
+    {
+        var copia = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (origen is null)
+            return copia;
+        foreach (var par in origen)
+        {
+            if (string.IsNullOrWhiteSpace(par.Key) || string.IsNullOrWhiteSpace(par.Value))
+                continue;
+            copia[par.Key] = par.Value.Trim();
+        }
+        return copia;
+    }
+
+    public static bool EsNombreVozCloudValido(string? nombre, string? voz)
+    {
+        var nombreVoz = (nombre ?? "").Trim();
+        var vozId = (voz ?? "").Trim();
+        if (nombreVoz.Length == 0 || vozId.Length == 0)
+            return false;
+        if (string.Equals(nombreVoz, vozId, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (string.Equals(nombreVoz, $"{vozId} (guardada)", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (string.Equals(nombreVoz, $"{vozId} (actual)", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return true;
+    }
+
+    public static void RegistrarNombreVozCloud(
+        Dictionary<string, string>? destino,
+        IReadOnlyDictionary<string, string>? voces,
+        TtsProvider proveedor,
+        string? clave,
+        string? voz,
+        string? nombre)
+    {
+        if (destino is null)
+            return;
+        var claveVoz = CrearClaveVozCloud(proveedor, clave);
+        if (claveVoz is null)
+            return;
+        var vozId = (voz ?? "").Trim();
+        if (vozId.Length == 0 ||
+            !EsNombreVozCloudValido(nombre, vozId) ||
+            voces is null ||
+            !voces.TryGetValue(claveVoz, out var vozRegistrada) ||
+            !string.Equals((vozRegistrada ?? "").Trim(), vozId, StringComparison.OrdinalIgnoreCase))
+        {
+            destino.Remove(claveVoz);
+            return;
+        }
+        destino[claveVoz] = (nombre ?? "").Trim();
+    }
+
+    public static string? ConsultarNombreVozCloud(
+        IReadOnlyDictionary<string, string>? voces,
+        IReadOnlyDictionary<string, string>? nombres,
+        TtsProvider proveedor,
+        string? clave,
+        string? voz)
+    {
+        var claveVoz = CrearClaveVozCloud(proveedor, clave);
+        if (claveVoz is null || voces is null || nombres is null)
+            return null;
+        var vozId = (voz ?? "").Trim();
+        if (vozId.Length == 0 ||
+            !voces.TryGetValue(claveVoz, out var vozRegistrada) ||
+            !string.Equals((vozRegistrada ?? "").Trim(), vozId, StringComparison.OrdinalIgnoreCase) ||
+            !nombres.TryGetValue(claveVoz, out var nombre))
+        {
+            return null;
+        }
+        var nombreVoz = (nombre ?? "").Trim();
+        return EsNombreVozCloudValido(nombreVoz, vozId) ? nombreVoz : null;
     }
 
     public string? ConsultarVozRecordada(TtsProvider proveedor, string? clave) =>
