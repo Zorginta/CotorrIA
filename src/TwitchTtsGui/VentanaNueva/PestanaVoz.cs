@@ -214,6 +214,7 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
     private readonly Label avisoVozLabel = new();
     private readonly AvisoVozEstado? avisoVozEstado;
     private int avisoVozPendiente;
+    private int resincronizacionVisiblePendiente;
     private readonly Button probarVoz = BotonesNuevos.Crear("Probar voz", 120);
     private readonly Label pruebaVozEstado = new();
     private readonly TtsVoiceTestRunner pruebaVozRunner;
@@ -1056,6 +1057,38 @@ internal sealed class PestanaVoz : UserControl, IPestanaConCambios
         if (voiceToAi is not null)
             AplicarValoresActualesVozATexto();
         AplicarAvisoVoz();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (!Visible || IsDisposed || Disposing || !IsHandleCreated)
+            return;
+        if (Interlocked.Exchange(ref resincronizacionVisiblePendiente, 1) == 1)
+            return;
+
+        try
+        {
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                Interlocked.Exchange(ref resincronizacionVisiblePendiente, 0);
+                if (IsDisposed || Disposing || !IsHandleCreated)
+                    return;
+                if (panelProveedorActivo is ColumnaAjustes panelActivo && !panelActivo.IsDisposed)
+                    panelActivo.Recalcular();
+                SincronizarContenedorProveedor();
+                if (!columna.IsDisposed)
+                    columna.Recalcular();
+            }));
+        }
+        catch (ObjectDisposedException)
+        {
+            Interlocked.Exchange(ref resincronizacionVisiblePendiente, 0);
+        }
+        catch (InvalidOperationException)
+        {
+            Interlocked.Exchange(ref resincronizacionVisiblePendiente, 0);
+        }
     }
 
     protected override void Dispose(bool disposing)
